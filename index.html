@@ -70,6 +70,11 @@ body{
   text-shadow:0 1px 3px rgba(0,0,0,.55); word-break:break-all}
 #sentence .cur{text-decoration:underline; background:rgba(230,147,39,.35);
   border-radius:4px}
+/* Korean: no katakana transcription row, so give the prompt itself
+   a larger size (still capped so the longest sentence wraps inside
+   the compact keyboard-open layout). */
+#sentence.ko{font-size:clamp(30px,8vw,48px); line-height:1.25;
+  letter-spacing:1px}
 #legend{flex:none; text-align:center; font-size:11px; color:rgba(220,232,222,.8)}
 #reading{flex:none; display:flex; justify-content:flex-start; gap:2px;
   overflow-x:auto; overflow-y:hidden; min-height:52px; padding:2px 4px;
@@ -179,6 +184,8 @@ body.kb-open #combo{font-size:18px;top:0}
 body.kb-open #keyBubble{top:48px;font-size:18px;padding:0 10px 2px}
 body.kb-open #modeLine{font-size:10px}
 body.kb-open #sentence{font-size:clamp(19px,5.4vw,27px);line-height:1.25;
+  letter-spacing:1px}
+body.kb-open #sentence.ko{font-size:clamp(25px,7vw,36px);line-height:1.22;
   letter-spacing:1px}
 body.kb-open #legend{font-size:10px}
 body.kb-open #reading,body.kb-open #transcription{min-height:40px}
@@ -1110,13 +1117,21 @@ function renderSentence(){
     });
   }
   $("sentence").innerHTML=html;
+  $("sentence").classList.toggle("ko",S.mode==="ko");
   $("translation").textContent=d.t&&d.t!==d.s?d.t:"";
   $("modeLine").textContent=`${modeDef().label}　${Math.min(S.qIndex+1,10)} / 10 問`;
 }
 function renderReading(){
   const d=curData();if(!d)return;
   const reading=$("reading"),trans=$("transcription");
-  if(S.mode==="ko"||S.mode==="ru"){
+  if(S.mode==="ko"){
+    // No katakana transcription for Korean (the prompt is enlarged
+    // instead); Russian keeps its Latin transcription below.
+    reading.hidden=true;reading.innerHTML="";
+    trans.hidden=true;trans.textContent="";
+    return;
+  }
+  if(S.mode==="ru"){
     reading.hidden=true;reading.innerHTML="";trans.hidden=false;
     trans.textContent=typeof d.r==="string"?d.r:"";
     return;
