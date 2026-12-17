@@ -305,6 +305,7 @@ const S={
   reading:[],sentenceMap:null,history:[],composing:false,pending:"",lastInputValue:"",
   compBase:"",compSegment:"",compFed:"",compGen:"",
   koRaw:"",koExpected:[],koUnitEnds:[],koInputJamo:[],koMatched:0,
+  koPendingWrong:0,
 };
 const modeDef=()=>MODES.find(m=>m.id===S.mode);
 const curPhrase=()=>S.session[S.qIndex]||null;
@@ -631,13 +632,46 @@ function koTokens(text){
   }).map(t=>t.j);
 }
 function koSetup(){
-  S.koRaw="";S.koInputJamo=[];S.koMatched=0;
+  S.koRaw="";S.koInputJamo=[];S.koMatched=0;S.koPendingWrong=0;
   // Normalize the joined expected text as a whole (not per unit) so
   // context rules -- e.g. a period before a space -- apply the same
   // way as they do to the input text.
   const joined=S.units.map(([text,variants])=>variants[0]||text);
   S.koExpected=koTokens(joined.join(""));
   S.koUnitEnds=joined.map((_,i)=>koTokens(joined.slice(0,i+1).join("")).length);
+}
+// Event-order guard: some IMEs report a commit twice -- once as
+// composition text (already fed) and again as an insertText /
+// ev.data payload -- or report the whole field where only the
+// composing segment was expected. Blindly appending then duplicates
+// a syllable (오 + 온 -> 오온) and counts a phantom mistake. Given
+// candidate reconstructions of the raw text, keep the one that best
+// matches the expected stream (longest prefix, then shortest
+// divergent tail); the plain append wins ties, so genuine wrong
+// input is never masked unless a replacement reading matches
+// strictly better, which is exactly the commit-replacement case.
+function koBestRaw(candidates){
+  let best=candidates[0],bestMatched=-1,bestTail=Infinity;
+  for(const cand of candidates){
+    const jamo=koTokens(cand);
+    let matched=0;
+    while(matched<jamo.length&&matched<S.koExpected.length
+      &&jamo[matched]===S.koExpected[matched])matched++;
+    const tail=jamo.length-matched;
+    if(matched>bestMatched||(matched===bestMatched&&tail<bestTail)){
+      best=cand;bestMatched=matched;bestTail=tail;
+    }
+  }
+  return best;
+}
+function koJoinRaw(base,segment){
+  if(!base)return segment;
+  if(!segment)return base;
+  const candidates=[base+segment,segment];
+  const baseChars=[...base];
+  for(let i=1;i<=Math.min(baseChars.length,[...segment].length+1);i++)
+    candidates.push(baseChars.slice(0,baseChars.length-i).join("")+segment);
+  return koBestRaw(candidates);
 }
 function koSetRaw(raw){
   if(S.mode!=="ko"||!S.active||S.finished||S.interstitial)return;
@@ -655,11 +689,13 @@ function koSetRaw(raw){
     -(prevJamo.length-prevMatched)):0;
   // A trailing 받침 ㅇ is ambiguous: typing the ㅇ initial of a
   // vowel-initial syllable after a vowel-final syllable first
-  // attaches it as 받침 (있어요 passes through 있엉), and only the
-  // following vowel moves it over. That intermediate ㅇ diverges
-  // from the expected stream (initial ㅇ is dropped there), but it
-  // is not a mistake.
-  if(wrong===1&&growth===1&&matched===jamo.length-1){
+  // attaches it as 받침 (있어요 passes through 있엉, 가아 through
+  // 강), and only the following vowel moves it over. That
+  // intermediate ㅇ diverges from the expected stream (initial ㅇ
+  // is dropped there), but it is not a mistake. No growth===1
+  // condition: coalesced composition updates can deliver several
+  // jamo at once, which used to defeat this exemption.
+  if(wrong>0&&matched===jamo.length-1){
     const last=[...raw].pop();
     const code=last?last.codePointAt(0):0;
     if(jamo[jamo.length-1]==="ㅇ"
@@ -669,11 +705,50 @@ function koSetRaw(raw){
     // the moment where only "요." is typed must not count either.
     if(jamo[jamo.length-1]==="."&&S.koExpected[matched]===" ")wrong=0;
   }
+  // Deferred mistake confirmation. While the IME is composing, the
+  // text passes through states that diverge from the expected
+  // stream even when every keystroke is right: the next syllable's
+  // initial first attaches as 받침 (오늘: 오 -> 온 -> 오느 -> 오늘,
+  // and with coalesced/lagging events the intermediate text can
+  // diverge outright), and only the following keystrokes rewrite it
+  // back onto the expected stream. Counting those moments as
+  // mistakes (and resetting the combo) is the reported bug, so
+  // divergent jamo during composition are only remembered
+  // (koPendingWrong), not applied:
+  //  * if the stream returns to a prefix match -- by continuing to
+  //    type, by IME rewrite, or by deleting back -- the pending
+  //    count is discarded: it was a temporary composition state, or
+  //    a self-correction before commit, neither of which is a
+  //    mistake (the two are indistinguishable from the raw text
+  //    sequence alone, e.g. 온느 -> 오느 vs 오눌 -> 오느);
+  //  * if divergence is still there when composition ends (or on
+  //    any non-composition input), count it then;
+  //  * divergence that grows to 4+ jamo, or past a space, cannot be
+  //    a temporary state any more: count it immediately, even if
+  //    this particular update added no new wrong jamo.
+  const tail=jamo.length-matched;
+  const unrecoverable=tail>=4||jamo.slice(matched).includes(" ");
+  let confirmWrong=0;
+  if(wrong>0){
+    if(S.composing&&!unrecoverable){
+      S.koPendingWrong+=wrong;
+    }else{
+      confirmWrong=S.koPendingWrong+wrong;
+      S.koPendingWrong=0;
+    }
+  }else if(S.koPendingWrong>0){
+    if(tail===0){
+      S.koPendingWrong=0;
+    }else if(!S.composing||unrecoverable){
+      confirmWrong=S.koPendingWrong;
+      S.koPendingWrong=0;
+    }
+  }
   S.koRaw=raw;S.typed=raw;S.koInputJamo=jamo;S.koMatched=matched;
   const confirmed=S.koUnitEnds.filter(end=>end<=matched).length;
   if(S.input)S.input.states=[{index:confirmed,prefix:""}];
-  if(wrong>0){
-    addError("",wrong);
+  if(confirmWrong>0){
+    addError("",confirmWrong);
   }else if(gain>0){
     S.keyCount+=gain;S.combo+=gain;
     S.maxCombo=Math.max(S.maxCombo,S.combo);
@@ -697,7 +772,7 @@ function koAppendRaw(str){
   // map them to jamo so they join the same stream.
   const mapped=[...String(str||"")]
     .map(ch=>KO_DUBEOLSIK[ch]||ch).join("");
-  koSetRaw(S.koRaw+mapped);
+  koSetRaw(koJoinRaw(S.koRaw,mapped));
 }
 
 // One <input> per mode, shown one at a time. A web page cannot force
@@ -825,7 +900,7 @@ function finishComposition(el,ev){
     const base=S.compBase;
     S.composing=false;
     S.compBase="";S.compSegment="";S.compFed="";S.compGen="";
-    if(!stale)koSetRaw(base+segment);
+    if(!stale)koSetRaw(koJoinRaw(base,segment));
     syncInputValue();return;
   }
   const fromValue=compositionSegment(el,ev);
@@ -857,7 +932,7 @@ function attachInputHandlers(el){
       // syllable is exactly what must count (를), and 받침 movement
       // (를아 -> 르라) rewrites what a prefix feeder already sent.
       if(S.compGen===compGenKey())
-        koSetRaw(S.compBase+compositionSegment(el,ev));
+        koSetRaw(koJoinRaw(S.compBase,compositionSegment(el,ev)));
       return;
     }
     feedStablePrefix(compositionSegment(el,ev));
@@ -884,7 +959,7 @@ function attachInputHandlers(el){
         S.compBase=S.typed;S.compFed="";}
       if(S.mode==="ko"){
         if(S.compGen===compGenKey())
-          koSetRaw(S.compBase+compositionSegment(el,ev));
+          koSetRaw(koJoinRaw(S.compBase,compositionSegment(el,ev)));
         return;
       }
       feedStablePrefix(compositionSegment(el,ev));
@@ -1039,7 +1114,7 @@ function loadQuestion(speak=true){
   S.input=new InputState(S.units);S.typed="";S.history=[];
   if(S.mode==="ko")koSetup();
   else{S.koRaw="";S.koExpected=[];S.koUnitEnds=[];
-    S.koInputJamo=[];S.koMatched=0;}
+    S.koInputJamo=[];S.koMatched=0;S.koPendingWrong=0;}
   S.interstitial=false;
   updateInputAttrs();
   renderAll();
@@ -1255,7 +1330,7 @@ function initControls(){
     S.history=[];S.composing=false;S.lastInputValue="";
     S.compBase="";S.compSegment="";S.compFed="";S.compGen="";
     S.koRaw="";S.koExpected=[];S.koUnitEnds=[];S.koInputJamo=[];
-    S.koMatched=0;
+    S.koMatched=0;S.koPendingWrong=0;
     ensureInputs();
     for(const m of MODES)inputEls[m.id].value="";
     $("resultOverlay").classList.remove("show");
