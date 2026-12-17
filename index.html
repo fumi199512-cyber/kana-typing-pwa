@@ -16,6 +16,10 @@
   --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* #reading/#transcription set display:flex, which would override the
+   UA's [hidden] rule and leave the previous mode's row on screen
+   (e.g. traditional hanzi + zhuyin after switching to ko/ru). */
+[hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{
   font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif;
@@ -439,16 +443,17 @@ function speakPrompt(){
 //     hangul/cyrillic char first, dubeolsik/JCUKEN as alternatives)
 // zh_zhuyin: zhuyin reading first, the hanzi itself second (IME may
 //     commit the candidate), keystroke sequence as alternative
-const JA_ALIASES={"?":["？"],"!":["！"],"、":[",","，"],"ー":["-","－"]};
+const JA_ALIASES={"?":["？"],"!":["！"],"、":[",","，","､"],
+  "ー":["-","－","–","—","‐","―","ｰ"]};
 // Native keyboards produce fullwidth punctuation (，？！ etc.) while the
 // data's expected values are often halfwidth (,?!). Accept both forms
 // for punctuation units that actually occur in the data. Keyed by the
 // unit text only, so physical-key-position variants (e.g. ja_kana ","
 // for ね) never gain punctuation aliases.
 const PUNCT_ALIASES={
-  ",":["，","、"],"，":[",","、"],"、":[",","，"],
+  ",":["，","、","､"],"，":[",","、","､"],"、":[",","，","､"],
   "?":["？"],"？":["?"],"!":["！"],"！":["!"],
-  ".":["．"],"'":["’"],"-":["－"],
+  ".":["．"],"'":["’"],"-":["－","–","—","‐","―"],
 };
 const FULLWIDTH_PUNCT={"?":"？","!":"！",",":"，"};
 function transformUnits(d){
@@ -466,8 +471,14 @@ function transformUnits(d){
     // Pinyin only: no tone-digit input, and no digit in the reading row
     // (the tone-marked pinyin display itself is kept).
     const strip=v=>/^[a-z]+[1-5]$/.test(v)?v.slice(0,-1):v;
-    units=d.u.map(([text,variants])=>
-      [text,[...new Set(variants.map(strip))]]);
+    units=d.u.map(([text,variants])=>{
+      const vs=[...new Set(variants.map(strip))];
+      // ü syllables are stored as lv (lu also accepted); a keyboard
+      // that actually produces ü (long-press u) must work too.
+      const extra=vs.filter(v=>v.includes("v"))
+        .map(v=>v.replace(/v/g,"ü"));
+      return [text,[...new Set([...vs,...extra])]];
+    });
     reading.forEach(pair=>{
       pair[1]=pair[1].replace(/[1-5]$/,"");
       // Reading row shows the fullwidth punctuation the Chinese
@@ -475,10 +486,25 @@ function transformUnits(d){
       if(FULLWIDTH_PUNCT[pair[1]])pair[1]=FULLWIDTH_PUNCT[pair[1]];
     });
   }else if(S.mode==="zh_zhuyin"){
+    // Accept the tone-mark spellings an IME might commit: the data's
+    // modifier letters (ˊˋ˙), the look-alike ´`· codepoints, light
+    // tone written before the syllable (˙ㄇㄚ, dictionary style; the
+    // keyboard order ㄇㄚ˙ is the main variant), and an explicit
+    // first-tone ˉ. The hanzi itself stays accepted as before.
+    const toneVariants=s=>{
+      if(!s)return [];
+      const out=[s];
+      const alt=s.replace(/ˊ/g,"´").replace(/ˋ/g,"`").replace(/˙/g,"·");
+      if(alt!==s)out.push(alt);
+      if(s.endsWith("˙"))out.push("˙"+s.slice(0,-1));
+      if(!/[ˊˇˋ˙？！，。A-Za-z-]$/.test(s))out.push(s+"ˉ");
+      return out;
+    };
     units=d.u.map(([text,variants],i)=>{
       const sub=reading[i]?reading[i][1]:"";
       if("○〇～".includes(text)&&reading[i])reading[i][1]="␣";
-      return [text,[...new Set([sub,text,...variants].filter(Boolean))]];
+      return [text,[...new Set([...toneVariants(sub),text,...variants]
+        .filter(Boolean))]];
     });
   }else{
     units=d.u.map(([text,variants])=>[text,[...variants]]);
@@ -642,11 +668,11 @@ function renderReading(){
   const d=curData();if(!d)return;
   const reading=$("reading"),trans=$("transcription");
   if(S.mode==="ko"||S.mode==="ru"){
-    reading.hidden=true;trans.hidden=false;
+    reading.hidden=true;reading.innerHTML="";trans.hidden=false;
     trans.textContent=typeof d.r==="string"?d.r:"";
     return;
   }
-  trans.hidden=true;
+  trans.hidden=true;trans.textContent="";
   if(S.mode==="en"||!S.reading.length){
     reading.hidden=true;reading.innerHTML="";return;
   }
@@ -731,12 +757,47 @@ function typeChar(raw){
   // 「。」is never typed; ignore it (e.g. included in an IME commit)
   // instead of counting a mistake. Same for ．in ja/zh modes, where
   // it can only mean the dropped 。. Halfwidth "." is unaffected.
-  if(raw==="。"||(raw==="．"&&(S.mode.startsWith("ja_")||S.mode.startsWith("zh_"))))
+  if(raw==="。"||raw==="｡"
+    ||(raw==="．"&&(S.mode.startsWith("ja_")||S.mode.startsWith("zh_"))))
     return;
-  const ch=(S.mode.startsWith("ja_")||S.mode==="ko")?raw:raw.toLowerCase();
+  // Fullwidth letters/digits (keyboard left in fullwidth mode) and
+  // wide spaces (U+3000/U+00A0) mean their halfwidth equivalents.
+  // Fullwidth punctuation is left alone: aliases/ignores above and
+  // in transformUnits already cover it.
+  let norm=raw;
+  const code=raw.codePointAt(0);
+  if(code===0x3000||code===0x00a0)norm=" ";
+  else if((code>=0xff10&&code<=0xff19)||(code>=0xff21&&code<=0xff3a)
+    ||(code>=0xff41&&code<=0xff5a))norm=String.fromCharCode(code-0xfee0);
+  let ch=(S.mode.startsWith("ja_")||S.mode==="ko")?norm:norm.toLowerCase();
   const snap={states:S.input.states.map(st=>({...st})),
     typed:S.typed,keyCount:S.keyCount};
-  if(!S.input.feed(ch)){addError(ch);return;}
+  if(!S.input.feed(ch)){
+    // Japanese uppercase romaji/JIS keys (caps lock, shift): the raw
+    // char was tried first, so ja_kana's distinct "Z" (っ) still wins.
+    if(S.mode.startsWith("ja_")&&/^[A-Z]$/.test(norm)
+      &&S.input.feed(norm.toLowerCase())){
+      ch=norm.toLowerCase();
+    }else{
+      // Double-space-to-period shortcuts (iOS/Android) can inject a
+      // "." while consecutive placeholder/word spaces are being
+      // typed (○○ etc.). A period that cannot be correct here --
+      // the current unit expects a space -- is ignored, not a
+      // mistake, whether or not autocorrect="off" disables the
+      // shortcut on the device.
+      if((norm==="."||norm==="．")&&S.input.states.some(st=>
+        st.index<S.units.length&&S.units[st.index][1].includes(" ")))
+        return;
+      // Stray spaces in ja/zh modes: ja placeholders (〇〇/～) have
+      // no unit, so space-sending them must not be a mistake, and
+      // zh syllables may be spaced ("ni hao"). Placeholder spaces
+      // that are expected feed normally above and never reach here.
+      // en/ko/ru keep spacing as content, so extra spaces still err.
+      if(norm===" "&&(S.mode.startsWith("ja_")||S.mode.startsWith("zh_")))
+        return;
+      addError(ch);return;
+    }
+  }
   S.history.push(snap);
   S.keyCount++;S.combo++;S.maxCombo=Math.max(S.maxCombo,S.combo);
   updateCombo(S.combo%10===0);
@@ -869,8 +930,16 @@ function initControls(){
   modeSel.value=S.mode;
   modeSel.addEventListener("change",()=>{
     S.mode=modeSel.value;
-    S.active=false;S.finished=false;S.session=[];S.qIndex=0;
-    S.completedLines=0;S.combo=0;S.pending="";stopVoice();setRunner("idle");
+    // Drop every trace of the previous mode: pending question timer,
+    // IME composition, typed text and the result overlay included.
+    S.generation++;
+    S.active=false;S.finished=false;S.interstitial=false;S.session=[];
+    S.qIndex=0;S.completedLines=0;S.completedChars=0;S.errors=0;
+    S.keyCount=0;S.combo=0;S.maxCombo=0;S.pending="";S.typed="";
+    S.history=[];S.composing=false;S.lastInputValue="";
+    inputEl().value="";
+    $("resultOverlay").classList.remove("show");
+    stopVoice();setRunner("idle");
     $("endBtn").hidden=true;$("startBtn").textContent="ゲームをスタート";
     $("helper").textContent=modeDef().helper;
     refreshVoiceOptions();
