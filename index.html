@@ -31,14 +31,14 @@ body{
   padding:calc(8px + var(--safe-t)) 10px calc(8px + var(--safe-b));
 }
 /* progress */
-#progressWrap{position:relative; flex:none; height:64px; margin-top:2px}
-#track{position:absolute; left:6px; right:6px; top:40px; height:12px;
+#progressWrap{position:relative; flex:none; height:92px; margin-top:2px}
+#track{position:absolute; left:6px; right:6px; top:66px; height:12px;
   background:rgba(10,16,12,.75); border-radius:8px; overflow:hidden}
 #fill{height:100%; width:0%; background:linear-gradient(90deg,#477c5c,#8bc49a);
   border-radius:8px; transition:width .25s ease}
-#runner{position:absolute; top:0; width:62px; height:62px; object-fit:contain;
+#runner{position:absolute; top:26px; width:62px; height:62px; object-fit:contain;
   transform:translateX(-50%); pointer-events:none; transition:left .25s ease}
-#badge{position:absolute; top:-2px; transform:translateX(-50%);
+#badge{position:absolute; top:0; transform:translateX(-50%); z-index:2;
   background:#10160f; border:1px solid rgba(255,255,255,.65); color:#fff;
   border-radius:9px; padding:2px 9px; font-size:12px; font-weight:700;
   transition:left .25s ease; white-space:nowrap}
@@ -150,8 +150,9 @@ button{font-family:inherit; cursor:pointer}
 }
 @media (max-height:520px){ /* landscape phones */
   #panel{gap:3px; padding-top:calc(4px + var(--safe-t))}
-  #progressWrap{height:34px} #track{top:23px}
-  #runner{width:44px;height:44px} #combo{font-size:18px}
+  #progressWrap{height:56px} #track{top:42px}
+  #runner{top:20px;width:36px;height:36px} #combo{font-size:18px}
+  #badge{font-size:10px;padding:1px 6px}
   #modeLine,#legend,#helper,#translation{display:none}
   #sentence{font-size:clamp(19px,4.6vh,30px)}
   #reading,#transcription{min-height:38px}
@@ -226,7 +227,7 @@ const MODES=[
   helper:"英語キーボード（qwerty）で英文をそのまま入力してください。全10問です。"},
  {id:"zh_pinyin",label:"中国語（簡体字）・拼音入力",lang:"zh-CN",langName:"中国語（簡体）",
   placeholder:"タップして拼音入力",
-  helper:"拼音キーボード（qwerty）でピンイン＋声調数字（1〜4、軽声は5）を入力してください。全10問です。"},
+  helper:"拼音キーボード（qwerty）でピンインを入力してください（声調数字は不要です）。全10問です。"},
  {id:"zh_zhuyin",label:"中国語（繁体字）・注音入力",lang:"zh-TW",langName:"中国語（繁体）",
   placeholder:"タップして注音入力",
   helper:"注音キーボードで注音を入力してください（漢字で確定しても可）。全10問です。"},
@@ -288,22 +289,110 @@ const curPhrase=()=>S.session[S.qIndex]||null;
 const curData=()=>{const p=curPhrase();return p?p.modes[S.mode]:null;};
 
 // ---- sounds ----
-const seOk=new Audio("assets/se/typing.m4a");
-const seNg=new Audio("assets/se/typing_ng_KR.m4a");
+// iOS Safari only lets media start inside a user-gesture handler. The
+// old on-screen keyboard supplied that gesture on every tap; with the
+// native keyboard, typing is NOT a gesture, so nothing was ever
+// unlocked and both the SE and the voice stayed silent. Fix: unlock
+// everything on the start tap (and any pointerdown) -- resume an
+// AudioContext and play the SE from decoded buffers (allowed any time
+// after that), and prime one reusable <audio> element + speechSynthesis
+// for the voice so later, non-gesture playback (next question etc.)
+// is permitted.
+const SE_FILES={ok:"assets/se/typing.m4a",ng:"assets/se/typing_ng_KR.m4a"};
+const seFallback={ok:new Audio(SE_FILES.ok),ng:new Audio(SE_FILES.ng)};
+Object.values(seFallback).forEach(a=>{a.preload="auto";});
+let audioCtx=null,seBuffers={},seLoadPromise=null,audioUnlocked=false;
 let lastSe=0;
-function playSe(audio){
+function ensureAudioCtx(){
+  if(!audioCtx){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(AC){try{audioCtx=new AC();}catch(e){}}
+    if(navigator.audioSession){
+      try{navigator.audioSession.type="playback";}catch(e){}
+    }
+  }
+  if(audioCtx&&audioCtx.state==="suspended")
+    audioCtx.resume().catch(()=>{});
+  return audioCtx;
+}
+function decodeAudio(ctx,buf){
+  return new Promise((resolve,reject)=>{
+    const done=ctx.decodeAudioData(buf,resolve,reject);
+    if(done&&done.then)done.then(resolve,reject);
+  });
+}
+function loadSeBuffers(){
+  const ctx=ensureAudioCtx();
+  if(!ctx)return Promise.resolve();
+  if(!seLoadPromise){
+    seLoadPromise=Promise.all(Object.entries(SE_FILES).map(([kind,url])=>
+      fetch(url).then(r=>r.arrayBuffer())
+        .then(buf=>decodeAudio(ctx,buf))
+        .then(decoded=>{seBuffers[kind]=decoded;})
+        .catch(()=>{})));
+  }
+  return seLoadPromise;
+}
+const SILENT_WAV="data:audio/wav;base64,"
+  +"UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+function primeAudioElement(el){
+  // Play a silent clip inside the gesture so this element may play
+  // later without one. The real src is (re)set before actual use.
+  try{
+    el.src=SILENT_WAV;
+    const p=el.play();
+    if(p&&p.then)p.then(()=>{el.pause();}).catch(()=>{});
+  }catch(e){}
+}
+function unlockAudio(){
+  const ctx=ensureAudioCtx();
+  loadSeBuffers();
+  if(ctx){
+    try{ // silent buffer: fully starts the context on iOS
+      const src=ctx.createBufferSource();
+      src.buffer=ctx.createBuffer(1,1,22050);
+      src.connect(ctx.destination);src.start(0);
+    }catch(e){}
+  }
+  if(audioUnlocked)return;
+  audioUnlocked=true;
+  primeAudioElement(googleAudio);
+  Object.values(seFallback).forEach(primeAudioElement);
+  if(window.speechSynthesis){
+    try{
+      const u=new SpeechSynthesisUtterance(" ");
+      u.volume=0;speechSynthesis.speak(u);
+    }catch(e){}
+  }
+}
+function playSe(kind){
   const now=performance.now();
   if(now-lastSe<45)return; lastSe=now;
-  try{audio.currentTime=0;audio.play().catch(()=>{});}catch(e){}
+  const ctx=ensureAudioCtx();
+  if(ctx&&seBuffers[kind]){
+    try{
+      const src=ctx.createBufferSource();
+      src.buffer=seBuffers[kind];
+      src.connect(ctx.destination);src.start(0);
+      return;
+    }catch(e){}
+  }
+  const audio=seFallback[kind];
+  try{
+    if(!audio.src.endsWith(SE_FILES[kind]))audio.src=SE_FILES[kind];
+    audio.currentTime=0;audio.play().catch(()=>{});
+  }catch(e){}
 }
 
 // ---- voice ----
-let googleAudio=null,speakToken=0;
+const googleAudio=new Audio();
+googleAudio.preload="auto";
+let speakToken=0;
 function voiceSource(){return $("voiceSel").value||"google";}
 function voiceRate(){return parseFloat($("rateSel").value||"1");}
 function stopVoice(){
   speakToken++;
-  if(googleAudio){try{googleAudio.pause();}catch(e){}}
+  try{googleAudio.pause();}catch(e){}
   if(window.speechSynthesis)speechSynthesis.cancel();
 }
 function speakInternal(text,lang,rate){
@@ -326,10 +415,20 @@ function speakPrompt(){
   const token=++speakToken;
   const url="https://translate.google.com/translate_tts?ie=UTF-8&q="
     +encodeURIComponent(text)+"&tl="+encodeURIComponent(lang)+"&client=tw-ob";
-  googleAudio=new Audio(url);
+  let fellBack=false;
+  const fallback=()=>{
+    if(fellBack||token!==speakToken)return;
+    fellBack=true;speakInternal(text,lang,rate);
+  };
+  googleAudio.onerror=fallback;
+  googleAudio.src=url; // reuse the element unlocked by the start tap
   googleAudio.playbackRate=Math.max(.5,Math.min(2,rate));
-  googleAudio.onerror=()=>{if(token===speakToken)speakInternal(text,lang,rate);};
-  googleAudio.play().catch(()=>{if(token===speakToken)speakInternal(text,lang,rate);});
+  googleAudio.play().catch(fallback);
+  // If the stream never becomes playable, fall back instead of silence.
+  setTimeout(()=>{
+    if(token===speakToken&&googleAudio.paused&&googleAudio.readyState<2)
+      fallback();
+  },3000);
 }
 
 // ---- native keyboard input ----
@@ -350,6 +449,13 @@ function transformUnits(d){
       const extra=JA_ALIASES[text]||[];
       return [text,[...new Set([text,...extra,...variants])]];
     });
+  }else if(S.mode==="zh_pinyin"){
+    // Pinyin only: no tone-digit input, and no digit in the reading row
+    // (the tone-marked pinyin display itself is kept).
+    const strip=v=>/^[a-z]+[1-5]$/.test(v)?v.slice(0,-1):v;
+    units=d.u.map(([text,variants])=>
+      [text,[...new Set(variants.map(strip))]]);
+    reading.forEach(pair=>{pair[1]=pair[1].replace(/[1-5]$/,"");});
   }else if(S.mode==="zh_zhuyin"){
     units=d.u.map(([text,variants],i)=>{
       const sub=reading[i]?reading[i][1]:"";
@@ -589,7 +695,7 @@ function typeChar(raw){
   updateCombo(S.combo%10===0);
   if(performance.now()<S.groggyUntil||$("runner").src.includes("Groggy"))
     setRunner("move");
-  playSe(seOk);
+  playSe("ok");
   S.typed+=ch;
   const shell=$("inputShell");
   shell.classList.add("flash-ok");
@@ -599,7 +705,7 @@ function typeChar(raw){
 }
 function addError(ch){
   S.errors++;S.combo=0;updateCombo();
-  playSe(seNg);
+  playSe("ng");
   S.groggyUntil=performance.now()+1600;setRunner("groggy");
   const shell=$("inputShell");
   shell.classList.add("flash-ng","shake");
@@ -744,7 +850,7 @@ function initControls(){
     if(S.active&&!S.interstitial)speakPrompt();
     if(S.active)focusInput();
   });
-  $("startBtn").addEventListener("click",startGame);
+  $("startBtn").addEventListener("click",()=>{unlockAudio();startGame();});
   $("endBtn").addEventListener("click",()=>finishGame(true));
   $("resultClose").addEventListener("click",()=>{
     $("resultOverlay").classList.remove("show");});
@@ -764,6 +870,12 @@ async function init(){
     return;
   }
   initControls();initNativeInput();
+  // Any tap counts as the gesture iOS needs; the start tap is the
+  // important one, this also covers mode/voice changes mid-game.
+  document.addEventListener("pointerdown",unlockAudio,{capture:true});
+  document.addEventListener("touchend",unlockAudio,{capture:true});
+  if(window.speechSynthesis)speechSynthesis.getVoices(); // warm voice list
+  loadSeBuffers();
   $("helper").textContent=modeDef().helper;
   S.session=[DATA.phrases[0]];
   loadQuestion(false);
