@@ -31,16 +31,16 @@ body{
   height:var(--vvh,100dvh); max-width:1100px; margin:0 auto;
   background:rgba(28,35,30,.38);
   backdrop-filter:blur(9px); -webkit-backdrop-filter:blur(9px);
-  display:flex; flex-direction:column; gap:6px;
-  padding:calc(8px + var(--safe-t)) 10px calc(8px + var(--safe-b));
+  display:flex; flex-direction:column; gap:5px;
+  padding:calc(6px + var(--safe-t)) 10px calc(6px + var(--safe-b));
 }
 /* progress */
-#progressWrap{position:relative; flex:none; height:92px; margin-top:2px}
-#track{position:absolute; left:6px; right:6px; top:66px; height:12px;
+#progressWrap{position:relative; flex:none; height:86px; margin-top:2px}
+#track{position:absolute; left:6px; right:6px; top:62px; height:12px;
   background:rgba(10,16,12,.75); border-radius:8px; overflow:hidden}
 #fill{height:100%; width:0%; background:linear-gradient(90deg,#477c5c,#8bc49a);
   border-radius:8px; transition:width .25s ease}
-#runner{position:absolute; top:26px; width:62px; height:62px; object-fit:contain;
+#runner{position:absolute; top:24px; width:58px; height:58px; object-fit:contain;
   transform:translateX(-50%); pointer-events:none; transition:left .25s ease}
 #badge{position:absolute; top:0; transform:translateX(-50%); z-index:2;
   background:#10160f; border:1px solid rgba(255,255,255,.65); color:#fff;
@@ -56,13 +56,13 @@ body{
 #modeLine{flex:none; text-align:center; font-size:12px; font-weight:700;
   color:rgba(238,244,238,.85); text-shadow:0 1px 3px rgba(0,0,0,.6)}
 #sentence{flex:none; text-align:center; font-weight:700; letter-spacing:2px;
-  font-size:clamp(22px,6.2vw,40px); line-height:1.35; min-height:1.35em;
+  font-size:clamp(21px,5.8vw,36px); line-height:1.3; min-height:1.35em;
   text-shadow:0 1px 3px rgba(0,0,0,.55); word-break:break-all}
 #sentence .cur{text-decoration:underline; background:rgba(230,147,39,.35);
   border-radius:4px}
 #legend{flex:none; text-align:center; font-size:11px; color:rgba(220,232,222,.8)}
 #reading{flex:none; display:flex; justify-content:flex-start; gap:2px;
-  overflow-x:auto; overflow-y:hidden; min-height:58px; padding:2px 4px;
+  overflow-x:auto; overflow-y:hidden; min-height:52px; padding:2px 4px;
   scrollbar-width:none}
 #reading::-webkit-scrollbar{display:none}
 #reading .spacer{flex:1 0 0}
@@ -70,22 +70,22 @@ body{
   min-width:34px}
 .unit.cur{background:rgba(223,150,47,.36)}
 .unit.cur .main{text-decoration:underline}
-.unit .main{font-size:24px; font-weight:700; line-height:1.25;
+.unit .main{font-size:22px; font-weight:700; line-height:1.25;
   text-shadow:0 1px 3px rgba(0,0,0,.5)}
 .unit .sub{font-size:13px; font-weight:600; letter-spacing:1px; line-height:1.4;
   color:rgba(238,244,238,.9); white-space:nowrap}
 .unit.pinyin .sub{font-size:17px}
 .unit .done{color:var(--done)}
 .unit .nextch{color:#ffd9a0; font-weight:800; text-decoration:underline}
-#transcription{flex:none; text-align:center; font-size:19px; font-weight:600;
-  letter-spacing:2px; color:rgba(238,244,238,.94); min-height:58px;
+#transcription{flex:none; text-align:center; font-size:18px; font-weight:600;
+  letter-spacing:2px; color:rgba(238,244,238,.94); min-height:52px;
   display:flex; align-items:center; justify-content:center;
   text-shadow:0 1px 3px rgba(0,0,0,.5)}
 #translation{flex:none; text-align:center; font-size:14px;
   color:rgba(220,232,222,.82); min-height:1.3em;
   text-shadow:0 1px 3px rgba(0,0,0,.55)}
 /* input + buttons */
-#inputShell{flex:none; width:min(700px,94%); margin:0 auto; height:52px;
+#inputShell{flex:none; width:min(700px,94%); margin:0 auto; height:48px;
   background:rgba(13,17,14,.75); border:1px solid rgba(220,232,222,.55);
   border-radius:8px; display:flex; align-items:center; gap:10px; padding:0 14px;
   cursor:text}
@@ -102,7 +102,7 @@ body{
 @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 #buttons{flex:none; display:flex; justify-content:center; gap:10px}
 button{font-family:inherit; cursor:pointer}
-.btn{min-height:42px; padding:0 18px; border-radius:6px; color:#fff;
+.btn{min-height:40px; padding:0 18px; border-radius:6px; color:#fff;
   font-size:15px; font-weight:700; border:1px solid rgba(255,255,255,.35);
   background:rgba(20,26,22,.72)}
 .btn.primary{background:rgba(200,40,40,.45)}
@@ -114,7 +114,7 @@ button{font-family:inherit; cursor:pointer}
   align-items:flex-end; flex-wrap:nowrap; width:100%}
 .ctl{display:flex; flex-direction:column; gap:2px; flex:1 1 0; min-width:0}
 .ctl label{font-size:10px; font-weight:700; color:rgba(238,244,238,.9)}
-.ctl select{height:38px; width:100%; min-width:0; border-radius:7px; font-size:13px;
+.ctl select{height:36px; width:100%; min-width:0; border-radius:7px; font-size:13px;
   background:rgba(17,22,19,.88); color:#f0f6f0;
   border:1px solid rgba(220,232,222,.4); padding:0 6px}
 /* result */
@@ -152,24 +152,40 @@ button{font-family:inherit; cursor:pointer}
   .metric{padding:6px 10px}
   .metric .v{font-size:16px}
 }
-@media (max-height:520px){ /* landscape phones */
-  #panel{gap:3px; padding-top:calc(4px + var(--safe-t))}
-  #progressWrap{height:56px} #track{top:42px}
-  #runner{top:20px;width:36px;height:36px} #combo{font-size:18px}
-  #badge{font-size:10px;padding:1px 6px}
-  #modeLine,#legend,#helper,#translation{display:none}
-  #sentence{font-size:clamp(19px,4.6vh,30px)}
-  #reading,#transcription{min-height:38px}
-  .unit .main{font-size:18px} .unit .sub{font-size:11px}
-  .unit.pinyin .sub{font-size:14px}
-  #transcription{font-size:15px}
-  #translation{font-size:12px}
-  #inputShell{height:38px} .nativeInput{font-size:16px}
-  .btn{min-height:34px; font-size:13px; padding:0 14px}
-  .ctl select{height:30px; font-size:12px}
-  .ctl label{display:none}
-  #resultChar{width:100px;height:100px}
-}
+/* Compact layout while the native keyboard is open (body.kb-open is
+   set from visualViewport in JS: the layout viewport -- and thus
+   max-height media queries -- does not shrink on iOS when the
+   keyboard appears, but visualViewport does). Everything (progress,
+   prompt, reading, input, buttons, controls) must fit above the
+   keyboard, so fonts/rows shrink across the board. Also used for
+   short landscape viewports. */
+body.kb-open #panel{gap:3px;
+  padding:calc(4px + var(--safe-t)) 8px calc(4px + var(--safe-b))}
+body.kb-open #progressWrap{height:54px;margin-top:0}
+body.kb-open #track{top:40px;height:10px}
+body.kb-open #runner{top:18px;width:36px;height:36px}
+body.kb-open #badge{font-size:10px;padding:1px 6px}
+body.kb-open #combo{font-size:18px;top:0}
+body.kb-open #modeLine{font-size:10px}
+body.kb-open #sentence{font-size:clamp(19px,5.4vw,27px);line-height:1.25;
+  letter-spacing:1px}
+body.kb-open #legend{font-size:10px}
+body.kb-open #reading,body.kb-open #transcription{min-height:40px}
+body.kb-open .unit{min-width:28px;padding:0 2px}
+body.kb-open .unit .main{font-size:18px}
+body.kb-open .unit .sub{font-size:11px}
+body.kb-open .unit.pinyin .sub{font-size:14px}
+body.kb-open #transcription{font-size:15px;letter-spacing:1px}
+body.kb-open #translation{font-size:12px}
+body.kb-open #inputShell{height:40px}
+body.kb-open .nativeInput{font-size:17px}
+body.kb-open .nativeInput::placeholder{font-size:14px}
+body.kb-open .btn{min-height:34px;font-size:13px;padding:0 14px}
+body.kb-open #helper{font-size:10px}
+body.kb-open #spacer{flex:0 0 2px}
+body.kb-open .ctl label{display:none}
+body.kb-open .ctl select{height:30px;font-size:12px}
+body.kb-open #resultChar{width:100px;height:100px}
 </style>
 </head>
 <body>
@@ -287,7 +303,8 @@ const S={
   errors:0,combo:0,maxCombo:0,keyCount:0,completedChars:0,completedLines:0,
   startedAt:0,groggyUntil:0,generation:0,comboTimer:0,
   reading:[],sentenceMap:null,history:[],composing:false,pending:"",lastInputValue:"",
-  compBase:"",compSegment:"",compFed:"",
+  compBase:"",compSegment:"",compFed:"",compGen:"",
+  koRaw:"",koExpected:[],koUnitEnds:[],koInputJamo:[],koMatched:0,
 };
 const modeDef=()=>MODES.find(m=>m.id===S.mode);
 const curPhrase=()=>S.session[S.qIndex]||null;
@@ -545,6 +562,144 @@ function transformUnits(d){
     reading=reading.filter((_,i)=>keep[i]);
   return {units,reading,sentenceMap};
 }
+
+// ---- Korean jamo-level judging ----
+// Syllable-unit judging cannot follow a real Korean IME:
+//  * the last syllable keeps changing while composing
+//    (ㄹ -> 르 -> 를) and may not commit until space/focus change,
+//    so a sentence-final 를 never "arrives" as a unit;
+//  * when a syllable with 받침 is followed by a vowel-initial
+//    syllable, the IME moves the 받침 over (를아 is composed as
+//    르라, 먹어 as 머거), so the input syllable sequence no longer
+//    matches the expected units at all.
+// Instead, both the expected text and the whole current input text
+// (committed + composing) are decomposed into a jamo stream and
+// progress is the longest common prefix. Normalization makes the
+// 받침-moved and unmoved spellings identical: syllable-initial ㅇ
+// (a silent placeholder) is dropped, complex vowels (ㅘ=ㅗㅏ) and
+// 겹받침 (ㄺ=ㄹㄱ) are decomposed into their keystroke jamo.
+const KO_INITIAL="ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const KO_MEDIAL="ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ";
+const KO_FINAL=["","ㄱ","ㄲ","ㄳ","ㄴ","ㄵ","ㄶ","ㄷ","ㄹ","ㄺ","ㄻ","ㄼ",
+  "ㄽ","ㄾ","ㄿ","ㅀ","ㅁ","ㅂ","ㅄ","ㅅ","ㅆ","ㅇ","ㅈ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ"];
+const KO_DECOMP={"ㅘ":"ㅗㅏ","ㅙ":"ㅗㅐ","ㅚ":"ㅗㅣ","ㅝ":"ㅜㅓ","ㅞ":"ㅜㅔ",
+  "ㅟ":"ㅜㅣ","ㅢ":"ㅡㅣ","ㄳ":"ㄱㅅ","ㄵ":"ㄴㅈ","ㄶ":"ㄴㅎ","ㄺ":"ㄹㄱ",
+  "ㄻ":"ㄹㅁ","ㄼ":"ㄹㅂ","ㄽ":"ㄹㅅ","ㄾ":"ㄹㅌ","ㄿ":"ㄹㅍ","ㅀ":"ㄹㅎ",
+  "ㅄ":"ㅂㅅ"};
+const KO_VOWELS=new Set([..."ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"]);
+const KO_PUNCT={"？":"?","！":"!","，":",","、":",","．":".","　":" "};
+function koTokens(text){
+  const toks=[]; // {j, compat, syllable}
+  for(const ch of String(text||"")){
+    const code=ch.codePointAt(0);
+    if(code>=0xac00&&code<0xac00+11172){
+      const n=code-0xac00;
+      const cho=KO_INITIAL[Math.floor(n/588)];
+      const jung=KO_MEDIAL[Math.floor(n%588/28)];
+      const jong=KO_FINAL[n%28];
+      if(cho!=="ㅇ")toks.push({j:cho,syllable:true});
+      for(const j of (KO_DECOMP[jung]||jung))toks.push({j,syllable:true});
+      for(const j of (KO_DECOMP[jong]||jong))toks.push({j,syllable:true});
+    }else if(code>=0x3131&&code<=0x3163){
+      for(const j of (KO_DECOMP[ch]||ch))toks.push({j,compat:true});
+    }else{
+      let j=KO_PUNCT[ch]||ch;
+      const c=j.codePointAt(0);
+      if((c>=0xff10&&c<=0xff19)||(c>=0xff21&&c<=0xff3a)
+        ||(c>=0xff41&&c<=0xff5a))j=String.fromCharCode(c-0xfee0);
+      toks.push({j:j.toLowerCase(),other:true});
+    }
+  }
+  return toks.filter((t,i)=>{
+    // Double-space-to-period shortcuts inject "." among the
+    // consecutive spaces of ○○ placeholders; a period next to a
+    // space can only be that artifact (real periods follow a
+    // syllable), so drop it instead of counting a mistake.
+    if(t.j==="."&&((toks[i-1]&&toks[i-1].j===" ")
+      ||(toks[i+1]&&toks[i+1].j===" ")))return false;
+    if(t.j!=="ㅇ"||!t.compat)return true;
+    const next=toks[i+1];
+    // A standalone ㅇ before a vowel is a syllable-initial placeholder
+    // (아 typed as jamo, or the ㅇ of 를아): drop it, matching the
+    // expected stream where initial ㅇ is dropped. A trailing
+    // standalone ㅇ (먹ㅇ, 수 ㅇ) is the next syllable's initial, not
+    // yet a 받침: drop it too. Only after compat jamo (ㄱㅏㅇ typed
+    // key by key) is it the 받침 itself: keep that one.
+    if(next&&KO_VOWELS.has(next.j))return false;
+    if(i===toks.length-1&&!(toks[i-1]&&toks[i-1].compat))return false;
+    return true;
+  }).map(t=>t.j);
+}
+function koSetup(){
+  S.koRaw="";S.koInputJamo=[];S.koMatched=0;
+  // Normalize the joined expected text as a whole (not per unit) so
+  // context rules -- e.g. a period before a space -- apply the same
+  // way as they do to the input text.
+  const joined=S.units.map(([text,variants])=>variants[0]||text);
+  S.koExpected=koTokens(joined.join(""));
+  S.koUnitEnds=joined.map((_,i)=>koTokens(joined.slice(0,i+1).join("")).length);
+}
+function koSetRaw(raw){
+  if(S.mode!=="ko"||!S.active||S.finished||S.interstitial)return;
+  const prevJamo=S.koInputJamo,prevMatched=S.koMatched;
+  const jamo=koTokens(raw);
+  let matched=0;
+  while(matched<jamo.length&&matched<S.koExpected.length
+    &&jamo[matched]===S.koExpected[matched])matched++;
+  const growth=jamo.length-prevJamo.length;
+  const gain=Math.max(0,matched-prevMatched);
+  // New jamo that did not extend the match are mistakes (one per
+  // keystroke jamo). Deletions and IME rewrites that only shrink or
+  // rearrange the stream never add mistakes.
+  let wrong=growth>0?Math.max(0,Math.min(growth,jamo.length-matched)
+    -(prevJamo.length-prevMatched)):0;
+  // A trailing 받침 ㅇ is ambiguous: typing the ㅇ initial of a
+  // vowel-initial syllable after a vowel-final syllable first
+  // attaches it as 받침 (있어요 passes through 있엉), and only the
+  // following vowel moves it over. That intermediate ㅇ diverges
+  // from the expected stream (initial ㅇ is dropped there), but it
+  // is not a mistake.
+  if(wrong===1&&growth===1&&matched===jamo.length-1){
+    const last=[...raw].pop();
+    const code=last?last.codePointAt(0):0;
+    if(jamo[jamo.length-1]==="ㅇ"
+      &&code>=0xac00&&code<0xac00+11172&&(code-0xac00)%28===21)wrong=0;
+    // Same ambiguity for a mid-sentence period: it is dropped from
+    // the stream once the following space arrives ("요. 걱정"), so
+    // the moment where only "요." is typed must not count either.
+    if(jamo[jamo.length-1]==="."&&S.koExpected[matched]===" ")wrong=0;
+  }
+  S.koRaw=raw;S.typed=raw;S.koInputJamo=jamo;S.koMatched=matched;
+  const confirmed=S.koUnitEnds.filter(end=>end<=matched).length;
+  if(S.input)S.input.states=[{index:confirmed,prefix:""}];
+  if(wrong>0){
+    addError("",wrong);
+  }else if(gain>0){
+    S.keyCount+=gain;S.combo+=gain;
+    S.maxCombo=Math.max(S.maxCombo,S.combo);
+    updateCombo(S.combo%10===0);
+    if(performance.now()<S.groggyUntil||$("runner").src.includes("Groggy"))
+      setRunner("move");
+    playSe("ok");
+    const shell=$("inputShell");
+    shell.classList.add("flash-ok");
+    setTimeout(()=>shell.classList.remove("flash-ok"),160);
+  }
+  renderAll();
+  if(S.koExpected.length&&matched>=S.koExpected.length)completeSentence();
+}
+const KO_DUBEOLSIK={q:"ㅂ",w:"ㅈ",e:"ㄷ",r:"ㄱ",t:"ㅅ",y:"ㅛ",u:"ㅕ",i:"ㅑ",
+  o:"ㅐ",p:"ㅔ",a:"ㅁ",s:"ㄴ",d:"ㅇ",f:"ㄹ",g:"ㅎ",h:"ㅗ",j:"ㅓ",k:"ㅏ",
+  l:"ㅣ",z:"ㅋ",x:"ㅌ",c:"ㅊ",v:"ㅍ",b:"ㅠ",n:"ㅜ",m:"ㅡ",
+  Q:"ㅃ",W:"ㅉ",E:"ㄸ",R:"ㄲ",T:"ㅆ",O:"ㅒ",P:"ㅖ"};
+function koAppendRaw(str){
+  // Physical-keyboard dubeolsik keystrokes arrive as ASCII letters;
+  // map them to jamo so they join the same stream.
+  const mapped=[...String(str||"")]
+    .map(ch=>KO_DUBEOLSIK[ch]||ch).join("");
+  koSetRaw(S.koRaw+mapped);
+}
+
 // One <input> per mode, shown one at a time. A web page cannot force
 // the OS to switch keyboard language, but a separate field per
 // language (each with the right lang) is the strongest hint available:
@@ -598,6 +753,11 @@ function focusInput(){
   try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}
 }
 function feedString(str){
+  if(S.mode==="ko"){
+    if(!S.active||S.finished)return;
+    if(S.interstitial){S.pending+=String(str||"");return;}
+    koAppendRaw(str);return;
+  }
   const chars=[...String(str||"")];
   for(let i=0;i<chars.length;i++){
     if(!S.active||S.finished)return;
@@ -606,6 +766,10 @@ function feedString(str){
   }
 }
 function undoChar(){
+  if(S.mode==="ko"){
+    if(!S.active||S.interstitial||S.finished||!S.koRaw)return;
+    koSetRaw([...S.koRaw].slice(0,-1).join(""));return;
+  }
   if(!S.active||S.interstitial||S.finished||!S.history.length)return;
   const snap=S.history.pop();
   S.input.states=snap.states;S.typed=snap.typed;S.keyCount=snap.keyCount;
@@ -653,7 +817,17 @@ function feedStablePrefix(segment){
   // Otherwise the IME rewrote the stable prefix (autocorrect etc.):
   // leave the fed text as-is; compositionend reconciles the rest.
 }
+const compGenKey=()=>S.generation+":"+S.qIndex;
 function finishComposition(el,ev){
+  if(S.mode==="ko"){
+    const stale=S.compGen&&S.compGen!==compGenKey();
+    const segment=compositionSegment(el,ev);
+    const base=S.compBase;
+    S.composing=false;
+    S.compBase="";S.compSegment="";S.compFed="";S.compGen="";
+    if(!stale)koSetRaw(base+segment);
+    syncInputValue();return;
+  }
   const fromValue=compositionSegment(el,ev);
   const data=ev&&typeof ev.data==="string"?ev.data:"";
   let segment=fromValue;
@@ -671,11 +845,21 @@ function finishComposition(el,ev){
 }
 function attachInputHandlers(el){
   el.addEventListener("compositionstart",()=>{
-    S.composing=true;
+    S.composing=true;S.compGen=compGenKey();
     S.compBase=el.value;S.compSegment="";S.compFed="";
   });
   el.addEventListener("compositionupdate",ev=>{
-    if(!S.composing){S.composing=true;S.compBase=S.typed;S.compFed="";}
+    if(!S.composing){S.composing=true;S.compGen=compGenKey();
+      S.compBase=S.typed;S.compFed="";}
+    if(S.mode==="ko"){
+      // Whole-text jamo judging: feed the entire field content
+      // (committed + composing), not a stable prefix -- the last
+      // syllable is exactly what must count (를), and 받침 movement
+      // (를아 -> 르라) rewrites what a prefix feeder already sent.
+      if(S.compGen===compGenKey())
+        koSetRaw(S.compBase+compositionSegment(el,ev));
+      return;
+    }
     feedStablePrefix(compositionSegment(el,ev));
   });
   el.addEventListener("compositionend",ev=>finishComposition(el,ev));
@@ -696,10 +880,17 @@ function attachInputHandlers(el){
   el.addEventListener("input",ev=>{
     if(S.composing||ev.isComposing){
       // Some IMEs report composition progress only via input events.
-      if(!S.composing){S.composing=true;S.compBase=S.typed;S.compFed="";}
+      if(!S.composing){S.composing=true;S.compGen=compGenKey();
+        S.compBase=S.typed;S.compFed="";}
+      if(S.mode==="ko"){
+        if(S.compGen===compGenKey())
+          koSetRaw(S.compBase+compositionSegment(el,ev));
+        return;
+      }
       feedStablePrefix(compositionSegment(el,ev));
       return;
     }
+    if(S.mode==="ko"){koSetRaw(el.value);syncInputValue();return;}
     // Fallback for browsers/IMEs that insert without usable beforeinput
     // data (and for paste). Diff against the last synced value.
     const value=el.value,last=S.lastInputValue;
@@ -714,14 +905,22 @@ function attachInputHandlers(el){
 function initNativeInput(){
   ensureInputs();updateInputAttrs();
   $("inputShell").addEventListener("click",focusInput);
-  if(window.visualViewport){
-    const fit=()=>{
-      document.documentElement.style.setProperty(
-        "--vvh",window.visualViewport.height+"px");
-      window.scrollTo(0,0);
-    };
-    window.visualViewport.addEventListener("resize",fit);fit();
-  }
+  const fit=()=>{
+    const vv=window.visualViewport;
+    const h=vv?vv.height:window.innerHeight;
+    document.documentElement.style.setProperty("--vvh",h+"px");
+    // Keyboard open (visual viewport much shorter than the layout
+    // viewport) or a short landscape window: compact layout so the
+    // whole game fits above the keyboard.
+    document.body.classList.toggle("kb-open",
+      h<=540||h<window.innerHeight*0.78);
+    window.scrollTo(0,0);
+  };
+  if(window.visualViewport)
+    window.visualViewport.addEventListener("resize",fit);
+  window.addEventListener("resize",fit);
+  window.addEventListener("orientationchange",fit);
+  fit();
 }
 
 // ---- rendering ----
@@ -733,7 +932,9 @@ function setRunner(phase){
 function progressFraction(){
   if(!S.session.length)return 0;
   let frac=0;
-  if(S.input&&!S.interstitial&&!S.finished&&S.units.length)
+  if(S.mode==="ko"&&S.koExpected.length&&!S.interstitial&&!S.finished)
+    frac=S.koMatched/S.koExpected.length;
+  else if(S.input&&!S.interstitial&&!S.finished&&S.units.length)
     frac=S.input.confirmed()/S.units.length;
   return Math.min(1,(S.completedLines+frac)/S.session.length);
 }
@@ -836,6 +1037,9 @@ function loadQuestion(speak=true){
   const t=transformUnits(d);
   S.units=t.units;S.reading=t.reading;S.sentenceMap=t.sentenceMap;
   S.input=new InputState(S.units);S.typed="";S.history=[];
+  if(S.mode==="ko")koSetup();
+  else{S.koRaw="";S.koExpected=[];S.koUnitEnds=[];
+    S.koInputJamo=[];S.koMatched=0;}
   S.interstitial=false;
   updateInputAttrs();
   renderAll();
@@ -922,8 +1126,8 @@ function typeChar(raw){
   renderAll();
   if(S.input.complete)completeSentence();
 }
-function addError(ch){
-  S.errors++;S.combo=0;updateCombo();
+function addError(ch,count=1){
+  S.errors+=count;S.combo=0;updateCombo();
   playSe("ng");
   S.groggyUntil=performance.now()+1600;setRunner("groggy");
   const shell=$("inputShell");
@@ -1049,7 +1253,9 @@ function initControls(){
     S.qIndex=0;S.completedLines=0;S.completedChars=0;S.errors=0;
     S.keyCount=0;S.combo=0;S.maxCombo=0;S.pending="";S.typed="";
     S.history=[];S.composing=false;S.lastInputValue="";
-    S.compBase="";S.compSegment="";S.compFed="";
+    S.compBase="";S.compSegment="";S.compFed="";S.compGen="";
+    S.koRaw="";S.koExpected=[];S.koUnitEnds=[];S.koInputJamo=[];
+    S.koMatched=0;
     ensureInputs();
     for(const m of MODES)inputEls[m.id].value="";
     $("resultOverlay").classList.remove("show");
