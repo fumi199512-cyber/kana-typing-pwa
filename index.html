@@ -90,10 +90,10 @@ body{
   border-radius:8px; display:flex; align-items:center; gap:10px; padding:0 14px;
   cursor:text}
 #inputShell .dot{color:#79d79a; font-size:13px; flex:none}
-#nativeInput{flex:1 1 auto; min-width:0; height:100%; background:transparent;
+.nativeInput{flex:1 1 auto; min-width:0; height:100%; background:transparent;
   border:0; outline:0; padding:0; color:#d9f5de;
   font:inherit; font-size:20px; letter-spacing:2px; caret-color:#79d79a}
-#nativeInput::placeholder{color:rgba(217,245,222,.45); font-size:15px;
+.nativeInput::placeholder{color:rgba(217,245,222,.45); font-size:15px;
   letter-spacing:0}
 #spacer{flex:1 1 auto; min-height:0}
 #inputShell.flash-ok{border-color:#8bc49a}
@@ -164,7 +164,7 @@ button{font-family:inherit; cursor:pointer}
   .unit.pinyin .sub{font-size:14px}
   #transcription{font-size:15px}
   #translation{font-size:12px}
-  #inputShell{height:38px} #nativeInput{font-size:16px}
+  #inputShell{height:38px} .nativeInput{font-size:16px}
   .btn{min-height:34px; font-size:13px; padding:0 14px}
   .ctl select{height:30px; font-size:12px}
   .ctl label{display:none}
@@ -186,10 +186,10 @@ button{font-family:inherit; cursor:pointer}
   <div id="reading"></div>
   <div id="transcription" hidden></div>
   <div id="translation"></div>
-  <div id="inputShell"><span class="dot">●</span><input id="nativeInput"
-    type="text" autocomplete="off" autocapitalize="none" autocorrect="off"
-    spellcheck="false" enterkeyhint="done" aria-label="入力欄"
-    placeholder="タップして入力"></div>
+  <div id="inputShell"><span class="dot">●</span><!-- one input per mode
+    (created in JS): a separate field per language, each with its own
+    lang, gives the OS keyboard the best chance to remember/propose
+    that language's keyboard. It cannot force a switch. --></div>
   <div id="buttons">
     <button class="btn" id="endBtn" hidden>途中終了して結果を見る</button>
     <button class="btn primary" id="startBtn">ゲームをスタート</button>
@@ -200,7 +200,7 @@ button{font-family:inherit; cursor:pointer}
     <div class="ctl"><label for="modeSel">言語・モード</label>
       <select id="modeSel"></select></div>
     <div class="ctl"><label for="voiceSel">ボイス</label>
-      <select id="voiceSel" title="Google読み上げはインターネット接続が必要です"></select></div>
+      <select id="voiceSel" title="対象言語の文の後に日本語訳を読み上げます"></select></div>
     <div class="ctl"><label for="rateSel">読み上げ速度</label>
       <select id="rateSel"></select></div>
   </div>
@@ -287,6 +287,7 @@ const S={
   errors:0,combo:0,maxCombo:0,keyCount:0,completedChars:0,completedLines:0,
   startedAt:0,groggyUntil:0,generation:0,comboTimer:0,
   reading:[],sentenceMap:null,history:[],composing:false,pending:"",lastInputValue:"",
+  compBase:"",compSegment:"",compFed:"",
 };
 const modeDef=()=>MODES.find(m=>m.id===S.mode);
 const curPhrase=()=>S.session[S.qIndex]||null;
@@ -299,9 +300,8 @@ const curData=()=>{const p=curPhrase();return p?p.modes[S.mode]:null;};
 // unlocked and both the SE and the voice stayed silent. Fix: unlock
 // everything on the start tap (and any pointerdown) -- resume an
 // AudioContext and play the SE from decoded buffers (allowed any time
-// after that), and prime one reusable <audio> element + speechSynthesis
-// for the voice so later, non-gesture playback (next question etc.)
-// is permitted.
+// after that), and prime speechSynthesis for the voice so later,
+// non-gesture playback (next question etc.) is permitted.
 const SE_FILES={ok:"assets/se/typing.m4a",ng:"assets/se/typing_ng_KR.m4a"};
 const seFallback={ok:new Audio(SE_FILES.ok),ng:new Audio(SE_FILES.ng)};
 Object.values(seFallback).forEach(a=>{a.preload="auto";});
@@ -360,7 +360,6 @@ function unlockAudio(){
   }
   if(audioUnlocked)return;
   audioUnlocked=true;
-  primeAudioElement(googleAudio);
   Object.values(seFallback).forEach(primeAudioElement);
   if(window.speechSynthesis){
     try{
@@ -389,50 +388,41 @@ function playSe(kind){
 }
 
 // ---- voice ----
-const googleAudio=new Audio();
-googleAudio.preload="auto";
-let speakToken=0;
-function voiceSource(){return $("voiceSel").value||"google";}
+// Internal speechSynthesis only (Google TTS removed). Each prompt is
+// read in the target language first, then the Japanese translation.
+// Japanese modes read the Japanese sentence only (their translation
+// field is English and is not read).
+function voiceSource(){return $("voiceSel").value||"internal";}
 function voiceRate(){return parseFloat($("rateSel").value||"1");}
 function stopVoice(){
-  speakToken++;
-  try{googleAudio.pause();}catch(e){}
   if(window.speechSynthesis)speechSynthesis.cancel();
 }
-function speakInternal(text,lang,rate){
-  if(!window.speechSynthesis)return;
-  const u=new SpeechSynthesisUtterance(text);
-  u.lang=lang;u.rate=rate;
+function pickVoice(lang){
+  if(!window.speechSynthesis)return null;
   const voices=speechSynthesis.getVoices();
-  const v=voices.find(v=>v.lang&&v.lang.toLowerCase().startsWith(lang.toLowerCase().split("-")[0])
+  return voices.find(v=>v.lang&&v.lang.toLowerCase().startsWith(lang.toLowerCase().split("-")[0])
     &&(lang!=="zh-TW"||/tw|hant|hk/i.test(v.lang))
-    &&(lang!=="zh-CN"||!/tw|hant|hk/i.test(v.lang)));
-  if(v)u.voice=v;
-  speechSynthesis.cancel();speechSynthesis.speak(u);
+    &&(lang!=="zh-CN"||!/tw|hant|hk/i.test(v.lang)))||null;
+}
+function speakSequence(parts,rate){
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  for(const [text,lang] of parts){
+    if(!text)continue;
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang=lang;u.rate=rate;
+    const v=pickVoice(lang);
+    if(v)u.voice=v;
+    speechSynthesis.speak(u); // queued: target language, then Japanese
+  }
 }
 function speakPrompt(){
   const d=curData();if(!d)return;
-  const text=d.s,lang=modeDef().lang,rate=voiceRate(),src=voiceSource();
-  if(src==="none")return;
-  stopVoice();
-  if(src==="internal"){speakInternal(text,lang,rate);return;}
-  const token=++speakToken;
-  const url="https://translate.google.com/translate_tts?ie=UTF-8&q="
-    +encodeURIComponent(text)+"&tl="+encodeURIComponent(lang)+"&client=tw-ob";
-  let fellBack=false;
-  const fallback=()=>{
-    if(fellBack||token!==speakToken)return;
-    fellBack=true;speakInternal(text,lang,rate);
-  };
-  googleAudio.onerror=fallback;
-  googleAudio.src=url; // reuse the element unlocked by the start tap
-  googleAudio.playbackRate=Math.max(.5,Math.min(2,rate));
-  googleAudio.play().catch(fallback);
-  // If the stream never becomes playable, fall back instead of silence.
-  setTimeout(()=>{
-    if(token===speakToken&&googleAudio.paused&&googleAudio.readyState<2)
-      fallback();
-  },3000);
+  if(voiceSource()==="none")return;
+  const def=modeDef(),rate=voiceRate();
+  const parts=[[d.s,def.lang]];
+  if(!def.id.startsWith("ja_")&&d.t&&d.t!==d.s)parts.push([d.t,"ja"]);
+  speakSequence(parts,rate);
 }
 
 // ---- native keyboard input ----
@@ -506,6 +496,25 @@ function transformUnits(d){
       return [text,[...new Set([...toneVariants(sub),text,...variants]
         .filter(Boolean))]];
     });
+  }else if(S.mode==="ko"){
+    // Also accept the syllable as a compatibility-jamo sequence
+    // (ㅇㅏㄴ for 안), for IMEs/keyboards that commit jamo one by one
+    // instead of a composed syllable.
+    const INITIAL="ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+    const MEDIAL="ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ";
+    const FINAL=["","ㄱ","ㄲ","ㄳ","ㄴ","ㄵ","ㄶ","ㄷ","ㄹ","ㄺ","ㄻ","ㄼ",
+      "ㄽ","ㄾ","ㄿ","ㅀ","ㅁ","ㅂ","ㅄ","ㅅ","ㅆ","ㅇ","ㅈ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ"];
+    const jamoSeq=text=>{
+      if(text.length!==1)return null;
+      const code=text.codePointAt(0)-0xac00;
+      if(code<0||code>=11172)return null;
+      return INITIAL[Math.floor(code/588)]+MEDIAL[Math.floor(code%588/28)]
+        +FINAL[code%28];
+    };
+    units=d.u.map(([text,variants])=>{
+      const jamo=jamoSeq(text);
+      return [text,[...new Set([text,...(jamo?[jamo]:[]),...variants])]];
+    });
   }else{
     units=d.u.map(([text,variants])=>[text,[...variants]]);
   }
@@ -536,12 +545,44 @@ function transformUnits(d){
     reading=reading.filter((_,i)=>keep[i]);
   return {units,reading,sentenceMap};
 }
-const inputEl=()=>$("nativeInput");
+// One <input> per mode, shown one at a time. A web page cannot force
+// the OS to switch keyboard language, but a separate field per
+// language (each with the right lang) is the strongest hint available:
+// iOS/Android remember the last keyboard per field/app context, and
+// some IMEs propose the matching keyboard from lang. Switching still
+// ultimately depends on the OS/IME and the user's globe-key choice.
+const inputEls={};
+function ensureInputs(){
+  const shell=$("inputShell");
+  for(const def of MODES){
+    if(inputEls[def.id])continue;
+    const el=document.createElement("input");
+    el.id="nativeInput-"+def.id;
+    el.className="nativeInput";
+    el.type="text";
+    el.name="typing-"+def.id;
+    el.lang=def.lang;
+    el.setAttribute("inputmode","text");
+    el.autocomplete="off";el.autocapitalize="none";el.autocorrect="off";
+    el.spellcheck=false;el.enterkeyhint="done";
+    el.setAttribute("aria-label","入力欄（"+def.langName+"）");
+    el.placeholder=def.placeholder;
+    el.hidden=def.id!==S.mode;
+    shell.appendChild(el);
+    inputEls[def.id]=el;
+    attachInputHandlers(el);
+  }
+}
+const inputEl=()=>{ensureInputs();return inputEls[S.mode];};
 function updateInputAttrs(){
-  const el=inputEl(),def=modeDef();
-  el.lang=def.lang;
-  el.setAttribute("inputmode","text");
-  el.placeholder=def.placeholder;
+  ensureInputs();
+  const def=modeDef();
+  document.documentElement.lang=def.lang;
+  for(const m of MODES){
+    const el=inputEls[m.id];
+    el.hidden=m.id!==S.mode;
+    if(m.id===S.mode){el.lang=def.lang;el.placeholder=def.placeholder;}
+  }
 }
 function syncInputValue(){
   if(S.composing)return;
@@ -570,17 +611,79 @@ function undoChar(){
   S.input.states=snap.states;S.typed=snap.typed;S.keyCount=snap.keyCount;
   renderAll();
 }
-function initNativeInput(){
-  const el=inputEl();
-  el.addEventListener("compositionstart",()=>{S.composing=true;});
-  el.addEventListener("compositionend",ev=>{
-    S.composing=false;
-    feedString(ev.data||"");
-    syncInputValue();
+// ---- IME composition ----
+// Korean 2-beolsik (and other IMEs) compose inside the field: the
+// last syllable keeps changing (ㅇ -> 아 -> 안 -> 안ㄴ -> 안녀 -> 안녕)
+// and compositionend may not fire until a space/focus change. Two
+// rules make this work:
+// 1. Never preventDefault a composition beforeinput
+//    (insertCompositionText/deleteCompositionText, or isComposing):
+//    the first jamo's beforeinput arrives before compositionstart
+//    with isComposing=false, and cancelling it stops the IME from
+//    ever composing -- that was the "Korean cannot be typed" bug.
+// 2. While composing, watch the composition text and feed the stable
+//    prefix (everything except the still-changing last character)
+//    as soon as it finalizes, so syllables advance one by one.
+//    compositionend then feeds only the remainder (no duplicates).
+function compositionSegment(el,ev){
+  // Prefer the field value relative to the value at compositionstart:
+  // it accumulates finalized syllables even when ev.data only carries
+  // the current syllable.
+  if(el.value.startsWith(S.compBase))
+    return el.value.slice(S.compBase.length);
+  if(ev&&typeof ev.data==="string")return ev.data;
+  return S.compSegment;
+}
+function feedStablePrefix(segment){
+  S.compSegment=segment;
+  const chars=[...segment];
+  if(chars.length<2)return; // last char may still change
+  const stable=chars.slice(0,-1).join("");
+  if(stable===S.compFed)return;
+  if(stable.startsWith(S.compFed)){
+    const fresh=stable.slice(S.compFed.length);
+    S.compFed=stable;
+    feedString(fresh);
+  }else if(S.compFed.startsWith(stable)){
+    // User deleted back into already-fed text: undo the difference.
+    const extra=[...S.compFed.slice(stable.length)].length;
+    S.compFed=stable;
+    for(let i=0;i<extra;i++)undoChar();
+  }
+  // Otherwise the IME rewrote the stable prefix (autocorrect etc.):
+  // leave the fed text as-is; compositionend reconciles the rest.
+}
+function finishComposition(el,ev){
+  const fromValue=compositionSegment(el,ev);
+  const data=ev&&typeof ev.data==="string"?ev.data:"";
+  let segment=fromValue;
+  if(data&&data.startsWith(S.compFed)&&data.length>segment.length)
+    segment=data;
+  S.composing=false;
+  if(segment.startsWith(S.compFed)){
+    feedString(segment.slice(S.compFed.length));
+  }else if(data&&data!==S.compFed){
+    // ev.data is a fresh final syllable not covered by the fed prefix.
+    feedString(data);
+  }
+  S.compBase="";S.compSegment="";S.compFed="";
+  syncInputValue();
+}
+function attachInputHandlers(el){
+  el.addEventListener("compositionstart",()=>{
+    S.composing=true;
+    S.compBase=el.value;S.compSegment="";S.compFed="";
   });
+  el.addEventListener("compositionupdate",ev=>{
+    if(!S.composing){S.composing=true;S.compBase=S.typed;S.compFed="";}
+    feedStablePrefix(compositionSegment(el,ev));
+  });
+  el.addEventListener("compositionend",ev=>finishComposition(el,ev));
   el.addEventListener("beforeinput",ev=>{
-    if(S.composing||ev.isComposing)return; // IME owns composition
     const type=ev.inputType||"";
+    if(S.composing||ev.isComposing
+      ||type==="insertCompositionText"||type==="deleteCompositionText")
+      return; // IME owns composition; cancelling breaks Korean input
     if(type.startsWith("delete")){
       ev.preventDefault();undoChar();syncInputValue();
     }else if(type==="insertParagraph"||type==="insertLineBreak"){
@@ -590,10 +693,15 @@ function initNativeInput(){
       ev.preventDefault();feedString(ev.data);syncInputValue();
     }
   });
-  el.addEventListener("input",()=>{
+  el.addEventListener("input",ev=>{
+    if(S.composing||ev.isComposing){
+      // Some IMEs report composition progress only via input events.
+      if(!S.composing){S.composing=true;S.compBase=S.typed;S.compFed="";}
+      feedStablePrefix(compositionSegment(el,ev));
+      return;
+    }
     // Fallback for browsers/IMEs that insert without usable beforeinput
     // data (and for paste). Diff against the last synced value.
-    if(S.composing)return;
     const value=el.value,last=S.lastInputValue;
     if(value===last)return;
     if(value.startsWith(last))feedString(value.slice(last.length));
@@ -602,6 +710,9 @@ function initNativeInput(){
     }else feedString(value);
     syncInputValue();
   });
+}
+function initNativeInput(){
+  ensureInputs();updateInputAttrs();
   $("inputShell").addEventListener("click",focusInput);
   if(window.visualViewport){
     const fit=()=>{
@@ -901,7 +1012,7 @@ function finishGame(endedEarly){
 document.addEventListener("keydown",ev=>{
   if(ev.ctrlKey||ev.metaKey||ev.altKey||ev.isComposing)return;
   const target=ev.target;
-  const inField=target===inputEl()||target.tagName==="SELECT"
+  const inField=(target.classList&&target.classList.contains("nativeInput"))||target.tagName==="SELECT"
     ||target.tagName==="TEXTAREA";
   if(ev.key==="Enter"&&!S.active&&!inField){startGame();return;}
   if(inField)return;
@@ -916,12 +1027,13 @@ document.addEventListener("keydown",ev=>{
 function refreshVoiceOptions(){
   const sel=$("voiceSel"),prev=sel.value;
   const name=modeDef().langName;
+  const jaMode=S.mode.startsWith("ja_");
   sel.innerHTML=`<option value="none">ボイスなし</option>`
-    +`<option value="internal">内部音声（${name}）</option>`
-    +`<option value="google">Google読み上げ（${name}）</option>`;
+    +`<option value="internal">内部音声（${jaMode?name:name+"→日本語訳"}）</option>`;
   let remembered=null;
   try{remembered=localStorage.getItem("kanaTypingVoice:"+S.mode);}catch(e){}
-  sel.value=["none","internal","google"].includes(remembered)?remembered:"google";
+  // "google" from older versions maps to internal (Google TTS removed).
+  sel.value=remembered==="none"?"none":"internal";
   if(prev&&sel.value!==prev&&S.active&&!S.interstitial)speakPrompt();
 }
 function initControls(){
@@ -937,7 +1049,9 @@ function initControls(){
     S.qIndex=0;S.completedLines=0;S.completedChars=0;S.errors=0;
     S.keyCount=0;S.combo=0;S.maxCombo=0;S.pending="";S.typed="";
     S.history=[];S.composing=false;S.lastInputValue="";
-    inputEl().value="";
+    S.compBase="";S.compSegment="";S.compFed="";
+    ensureInputs();
+    for(const m of MODES)inputEls[m.id].value="";
     $("resultOverlay").classList.remove("show");
     stopVoice();setRunner("idle");
     $("endBtn").hidden=true;$("startBtn").textContent="ゲームをスタート";

@@ -1,4 +1,4 @@
-const CACHE = "kana-typing-v5";
+const CACHE = "kana-typing-v6";
 const ASSETS = [
   ".", "index.html", "manifest.webmanifest", "data/game.json",
   "assets/backgrounds/default.jpg",
@@ -19,7 +19,7 @@ self.addEventListener("activate", event => {
 });
 self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return; // Google TTS: network
+  if (url.origin !== self.location.origin) return; // cross-origin: network
   event.respondWith(
     caches.match(event.request, {ignoreSearch: true}).then(hit =>
       hit || fetch(event.request).then(res => {
