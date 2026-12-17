@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1c2e22">
+<title>例文タイピング</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{
+  --ink:#f5f7f3; --done:#888; --current:#ffd09b;
+  --key-bg:rgba(50,58,52,.72); --key-next:#965123;
+  --key-alt:rgba(122,79,42,.8); --key-wrong:rgba(176,224,238,.9);
+  --key-pressed:rgba(71,124,92,.92);
+  --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif;
+  color:var(--ink); overflow:hidden;
+  background:#244b2e url("assets/backgrounds/default.jpg") center/cover fixed;
+  touch-action:manipulation; user-select:none; -webkit-user-select:none;
+}
+#panel{
+  height:100dvh; max-width:1100px; margin:0 auto;
+  background:rgba(28,35,30,.38);
+  backdrop-filter:blur(9px); -webkit-backdrop-filter:blur(9px);
+  display:flex; flex-direction:column; gap:6px;
+  padding:calc(8px + var(--safe-t)) 10px calc(8px + var(--safe-b));
+}
+/* progress */
+#progressWrap{position:relative; flex:none; height:64px; margin-top:2px}
+#track{position:absolute; left:6px; right:6px; top:40px; height:12px;
+  background:rgba(10,16,12,.75); border-radius:8px; overflow:hidden}
+#fill{height:100%; width:0%; background:linear-gradient(90deg,#477c5c,#8bc49a);
+  border-radius:8px; transition:width .25s ease}
+#runner{position:absolute; top:0; width:62px; height:62px; object-fit:contain;
+  transform:translateX(-50%); pointer-events:none; transition:left .25s ease}
+#badge{position:absolute; top:-2px; transform:translateX(-50%);
+  background:#10160f; border:1px solid rgba(255,255,255,.65); color:#fff;
+  border-radius:9px; padding:2px 9px; font-size:12px; font-weight:700;
+  transition:left .25s ease; white-space:nowrap}
+#combo{position:absolute; right:4px; top:2px; color:#ffd9a0; font-weight:900;
+  font-size:24px; text-shadow:0 2px 6px rgba(0,0,0,.7); opacity:0;
+  transition:opacity .3s ease; pointer-events:none}
+#combo.show{opacity:1}
+#combo.pop{animation:pop .28s ease}
+@keyframes pop{40%{transform:scale(1.25)}}
+/* prompt */
+#modeLine{flex:none; text-align:center; font-size:12px; font-weight:700;
+  color:rgba(238,244,238,.85); text-shadow:0 1px 3px rgba(0,0,0,.6)}
+#sentence{flex:none; text-align:center; font-weight:700; letter-spacing:2px;
+  font-size:clamp(22px,6.2vw,40px); line-height:1.35; min-height:1.35em;
+  text-shadow:0 1px 3px rgba(0,0,0,.55); word-break:break-all}
+#sentence .cur{text-decoration:underline; background:rgba(230,147,39,.35);
+  border-radius:4px}
+#legend{flex:none; text-align:center; font-size:11px; color:rgba(220,232,222,.8)}
+#reading{flex:none; display:flex; justify-content:flex-start; gap:2px;
+  overflow-x:auto; overflow-y:hidden; min-height:58px; padding:2px 4px;
+  scrollbar-width:none}
+#reading::-webkit-scrollbar{display:none}
+#reading .spacer{flex:1 0 0}
+.unit{flex:none; text-align:center; border-radius:4px; padding:1px 3px;
+  min-width:34px}
+.unit.cur{background:rgba(223,150,47,.36)}
+.unit .main{font-size:24px; font-weight:700; line-height:1.25;
+  text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.unit .sub{font-size:13px; font-weight:600; letter-spacing:1px; line-height:1.4;
+  color:rgba(238,244,238,.9); white-space:nowrap}
+.unit.pinyin .sub{font-size:17px}
+.unit .done{color:var(--done)}
+.unit .nextch{color:#ffd9a0; font-weight:800; text-decoration:underline}
+#transcription{flex:none; text-align:center; font-size:19px; font-weight:600;
+  letter-spacing:2px; color:rgba(238,244,238,.94); min-height:58px;
+  display:flex; align-items:center; justify-content:center;
+  text-shadow:0 1px 3px rgba(0,0,0,.5)}
+#translation{flex:none; text-align:center; font-size:14px;
+  color:rgba(220,232,222,.82); min-height:1.3em;
+  text-shadow:0 1px 3px rgba(0,0,0,.55)}
+/* input + buttons */
+#inputShell{flex:none; width:min(700px,94%); margin:0 auto; height:48px;
+  background:rgba(13,17,14,.75); border:1px solid rgba(220,232,222,.55);
+  border-radius:8px; display:flex; align-items:center; gap:10px; padding:0 14px}
+#inputShell .dot{color:#79d79a; font-size:13px; flex:none}
+#inputText{font-size:20px; letter-spacing:2px; color:#d9f5de; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis}
+#inputShell.flash-ok{border-color:#8bc49a}
+#inputShell.flash-ng{border-color:#e88}
+#inputShell.shake{animation:shake .3s ease}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+#buttons{flex:none; display:flex; justify-content:center; gap:10px}
+button{font-family:inherit; cursor:pointer}
+.btn{min-height:42px; padding:0 18px; border-radius:6px; color:#fff;
+  font-size:15px; font-weight:700; border:1px solid rgba(255,255,255,.35);
+  background:rgba(20,26,22,.72)}
+.btn.primary{background:rgba(200,40,40,.45)}
+.btn:disabled{opacity:.45}
+#helper{flex:none; text-align:center; font-size:11px;
+  color:rgba(220,232,222,.75)}
+/* keyboard */
+#keyboard{flex:1 1 auto; min-height:0; display:flex; flex-direction:column;
+  gap:4px; width:min(1040px,100%); margin:0 auto}
+.krow{flex:1 1 0; display:flex; gap:4px; min-height:0}
+.key{flex:1 1 0; min-width:0; border-radius:5px; border:1px solid rgba(255,255,255,.18);
+  border-bottom-width:2px; background:var(--key-bg); color:#c8d0c8;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:0; line-height:1.1; touch-action:none}
+.key .main{font-size:clamp(10px,2.6vw,16px); font-weight:600}
+.key .sub{font-size:clamp(10px,2.8vw,17px); font-weight:700; color:#a9dfba}
+.key.wide{flex:1.5 1 0} .key.shift{flex:2.2 1 0} .key.space{flex:6.2 1 0}
+.key.next{background:var(--key-next); border-color:#ffd09b; color:#fff7e7}
+.key.next .sub{color:#fff7e7}
+.key.alt{background:var(--key-alt); border-color:#c99a68; color:#ffe9d2}
+.key.alt .sub{color:#ffe9d2}
+.key.wrong{background:var(--key-wrong); color:#17323c}
+.key.wrong .sub{color:#17323c}
+.key.pressed{background:var(--key-pressed); color:#fff}
+.key.shift-on{background:var(--key-next); color:#fff7e7}
+/* bottom controls */
+#controls{flex:none; display:flex; gap:8px; justify-content:center;
+  align-items:flex-end; flex-wrap:nowrap; width:100%}
+.ctl{display:flex; flex-direction:column; gap:2px; flex:1 1 0; min-width:0}
+.ctl label{font-size:10px; font-weight:700; color:rgba(238,244,238,.9)}
+.ctl select{height:38px; width:100%; min-width:0; border-radius:7px; font-size:13px;
+  background:rgba(17,22,19,.88); color:#f0f6f0;
+  border:1px solid rgba(220,232,222,.4); padding:0 6px}
+/* result */
+#resultOverlay{position:fixed; inset:0; background:rgba(8,12,9,.55);
+  display:none; align-items:center; justify-content:center; z-index:10;
+  padding:14px}
+#resultOverlay.show{display:flex}
+#resultCard{position:relative; width:min(760px,96vw); max-height:94dvh;
+  overflow-y:auto; background:#19251e; color:#f0f6f0; border:0;
+  border-radius:18px; padding:18px; animation:resultIn .26s ease}
+@keyframes resultIn{from{opacity:0; transform:scale(.94)}}
+#resultCard h2{margin:0 44px 2px 0; font-size:24px}
+#resultSub{color:#b3c9b9; font-size:12px; font-weight:700; margin-bottom:12px}
+#resultClose{position:absolute; top:12px; right:12px; width:40px; height:40px;
+  border-radius:8px; border:0; background:#27362b; color:#fff; font-size:18px}
+#resultBody{display:flex; gap:12px; flex-wrap:wrap}
+#scoreBox{flex:1 1 260px; background:#223328; border-radius:14px; padding:12px}
+#scoreBox h3{margin:0 0 8px; font-size:17px}
+.scoreRow{display:flex; gap:10px; align-items:center; background:#304337;
+  border-radius:10px; padding:9px 12px; margin-bottom:7px; font-weight:900}
+.scoreRow.new{background:#f5e3b5; color:#263c2b}
+.scoreRow .val{flex:1; text-align:right}
+#metrics{flex:1 1 220px; display:flex; flex-direction:column; gap:8px}
+.metric{background:#27392d; border-radius:12px; padding:9px 12px}
+.metric .k{font-size:13px; font-weight:900}
+.metric .v{font-size:19px; font-weight:900; color:#d1eed6}
+#resultChar{position:absolute; right:2px; bottom:2px; width:150px; height:150px;
+  object-fit:contain; pointer-events:none}
+@media (max-height:520px){ /* landscape phones */
+  #panel{gap:3px; padding-top:calc(4px + var(--safe-t))}
+  #progressWrap{height:34px} #track{top:23px}
+  #runner{width:44px;height:44px} #combo{font-size:18px}
+  #modeLine,#legend,#helper,#translation{display:none}
+  #sentence{font-size:clamp(19px,4.6vh,30px)}
+  #reading,#transcription{min-height:38px}
+  .unit .main{font-size:18px} .unit .sub{font-size:11px}
+  .unit.pinyin .sub{font-size:14px}
+  #transcription{font-size:15px}
+  #translation{font-size:12px}
+  #inputShell{height:26px} #inputText{font-size:15px}
+  .btn{min-height:26px; font-size:13px; padding:0 14px}
+  .ctl select{height:24px; font-size:12px}
+  .ctl label{display:none}
+  #resultChar{width:100px;height:100px}
+}
+</style>
+</head>
+<body>
+<main id="panel">
+  <div id="progressWrap">
+    <div id="track"><div id="fill"></div></div>
+    <img id="runner" src="assets/gif/Butter-Idle.gif" alt="">
+    <div id="badge">01/10</div>
+    <div id="combo"></div>
+  </div>
+  <div id="modeLine"></div>
+  <div id="sentence">読み込み中…</div>
+  <div id="legend"></div>
+  <div id="reading"></div>
+  <div id="transcription" hidden></div>
+  <div id="translation"></div>
+  <div id="inputShell"><span class="dot">●</span><span id="inputText"></span></div>
+  <div id="buttons">
+    <button class="btn" id="endBtn" hidden>途中終了して結果を見る</button>
+    <button class="btn primary" id="startBtn">ゲームをスタート</button>
+  </div>
+  <div id="helper">○・～ などはスペースキーで送ります。</div>
+  <div id="keyboard"></div>
+  <div id="controls">
+    <div class="ctl"><label for="modeSel">言語・モード</label>
+      <select id="modeSel"></select></div>
+    <div class="ctl"><label for="voiceSel">ボイス</label>
+      <select id="voiceSel" title="Google読み上げはインターネット接続が必要です"></select></div>
+    <div class="ctl"><label for="rateSel">読み上げ速度</label>
+      <select id="rateSel"></select></div>
+  </div>
+</main>
+<div id="resultOverlay">
+  <div id="resultCard">
+    <button id="resultClose" aria-label="閉じる">×</button>
+    <h2 id="resultTitle"></h2>
+    <div id="resultSub"></div>
+    <div id="resultBody">
+      <div id="scoreBox"><h3>ハイスコア</h3><div id="scoreRows"></div></div>
+      <div id="metrics"></div>
+    </div>
+    <img id="resultChar" src="assets/gif/Butter-High.gif" alt="">
+  </div>
+</div>
+<script>
+"use strict";
+const MODES=[
+ {id:"ja_romaji",label:"日本語・ローマ字入力",kind:"normal",lang:"ja",langName:"日本語",
+  helper:"表示されたよみをローマ字で入力してください。全10問です。"},
+ {id:"ja_kana",label:"日本語・かな入力",kind:"kana",lang:"ja",langName:"日本語",
+  helper:"印字されたかなをタップしてください（濁点・半濁点は後から、拗音・促音はShift）。全10問です。"},
+ {id:"en",label:"英語",kind:"normal",lang:"en",langName:"英語",
+  helper:"英文をそのまま入力してください。全10問です。"},
+ {id:"zh_pinyin",label:"中国語（簡体字）・拼音入力",kind:"normal",lang:"zh-CN",langName:"中国語（簡体）",
+  helper:"ピンイン＋声調（1〜4、軽声は5）で入力してください。全10問です。"},
+ {id:"zh_zhuyin",label:"中国語（繁体字）・注音入力",kind:"zhuyin",lang:"zh-TW",langName:"中国語（繁体）",
+  helper:"表示された注音を入力してください（第1声は Space）。全10問です。"},
+ {id:"ko",label:"韓国語",kind:"korean",lang:"ko",langName:"韓国語",
+  helper:"한글 또는 2벌식 키로 입력하세요. 全10問です。"},
+ {id:"ru",label:"ロシア語",kind:"russian",lang:"ru",langName:"ロシア語",
+  helper:"ロシア語を入力してください（英字キー位置でも可。ё は е のキー）。全10問です。"},
+];
+const POS_COLORS={s:"#c9a7eb",v:"#f4a6b0",n:"#9ec5e8",a:"#a9dcb2",c:"#f2e2a0"};
+const POS_LABELS={s:"主語",v:"動詞",n:"名詞",a:"形容詞",c:"接続詞"};
+const INK="#f5f7f3",DONE="#888",CURRENT="#ffd09b";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function dim(hex,f=0.58){const n=parseInt(hex.slice(1),16);
+  return `rgb(${((n>>16)&255)*f|0},${((n>>8)&255)*f|0},${(n&255)*f|0})`;}
+
+// ---- input state machine (port of core.InputState) ----
+class InputState{
+  constructor(units){this.units=units;this.states=[{index:0,prefix:""}];}
+  get complete(){return this.states.some(s=>s.index>=this.units.length);}
+  feed(ch){
+    if(!ch||ch.length!==1)return false;
+    const next=[],seen=new Set();
+    for(const st of this.states){
+      if(st.index>=this.units.length)continue;
+      const np=st.prefix+ch;
+      for(const v of this.units[st.index][1]){
+        if(!v.startsWith(np))continue;
+        const cand=v.length===np.length?{index:st.index+1,prefix:""}:{index:st.index,prefix:np};
+        const key=cand.index+"|"+cand.prefix;
+        if(!seen.has(key)){seen.add(key);next.push(cand);}
+      }
+    }
+    if(!next.length)return false;
+    this.states=next;return true;
+  }
+  confirmed(){return this.states.length?Math.min(...this.states.map(s=>s.index)):0;}
+  partial(confirmed){
+    let p="";
+    for(const s of this.states)if(s.index===confirmed&&s.prefix.length>p.length)p=s.prefix;
+    return p;
+  }
+  hints(modeId){
+    // char -> 0 primary / 1 alternative (ja_romaji ranks like desktop)
+    const hints={};
+    const furthest=Math.max(...this.states.map(s=>s.index),0);
+    for(const st of this.states){
+      if(st.index>=this.units.length)continue;
+      const applicable=this.units[st.index][1].filter(
+        v=>v.startsWith(st.prefix)&&v.length>st.prefix.length);
+      applicable.forEach((v,pos)=>{
+        const ch=v[st.prefix.length];
+        if(ch==="'")return;
+        let rank=1;
+        if(modeId!=="ja_romaji")rank=0;
+        else if(st.index===furthest&&pos===0)rank=0;
+        hints[ch]=Math.min(hints[ch]??1,rank);
+      });
+    }
+    return hints;
+  }
+}
+
+// ---- app state ----
+let DATA=null,META=null;
+const S={
+  mode:"ja_romaji",active:false,finished:false,interstitial:false,
+  session:[],qIndex:0,units:[],input:null,typed:"",
+  errors:0,combo:0,maxCombo:0,keyCount:0,completedChars:0,completedLines:0,
+  startedAt:0,shift:false,groggyUntil:0,generation:0,comboTimer:0,
+};
+const modeDef=()=>MODES.find(m=>m.id===S.mode);
+const curPhrase=()=>S.session[S.qIndex]||null;
+const curData=()=>{const p=curPhrase();return p?p.modes[S.mode]:null;};
+
+// ---- sounds ----
+const seOk=new Audio("assets/se/typing.m4a");
+const seNg=new Audio("assets/se/typing_ng_KR.m4a");
+let lastSe=0;
+function playSe(audio){
+  const now=performance.now();
+  if(now-lastSe<45)return; lastSe=now;
+  try{audio.currentTime=0;audio.play().catch(()=>{});}catch(e){}
+}
+
+// ---- voice ----
+let googleAudio=null,speakToken=0;
+function voiceSource(){return $("voiceSel").value||"google";}
+function voiceRate(){return parseFloat($("rateSel").value||"1");}
+function stopVoice(){
+  speakToken++;
+  if(googleAudio){try{googleAudio.pause();}catch(e){}}
+  if(window.speechSynthesis)speechSynthesis.cancel();
+}
+function speakInternal(text,lang,rate){
+  if(!window.speechSynthesis)return;
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang=lang;u.rate=rate;
+  const voices=speechSynthesis.getVoices();
+  const v=voices.find(v=>v.lang&&v.lang.toLowerCase().startsWith(lang.toLowerCase().split("-")[0])
+    &&(lang!=="zh-TW"||/tw|hant|hk/i.test(v.lang))
+    &&(lang!=="zh-CN"||!/tw|hant|hk/i.test(v.lang)));
+  if(v)u.voice=v;
+  speechSynthesis.cancel();speechSynthesis.speak(u);
+}
+function speakPrompt(){
+  const d=curData();if(!d)return;
+  const text=d.s,lang=modeDef().lang,rate=voiceRate(),src=voiceSource();
+  if(src==="none")return;
+  stopVoice();
+  if(src==="internal"){speakInternal(text,lang,rate);return;}
+  const token=++speakToken;
+  const url="https://translate.google.com/translate_tts?ie=UTF-8&q="
+    +encodeURIComponent(text)+"&tl="+encodeURIComponent(lang)+"&client=tw-ob";
+  googleAudio=new Audio(url);
+  googleAudio.playbackRate=Math.max(.5,Math.min(2,rate));
+  googleAudio.onerror=()=>{if(token===speakToken)speakInternal(text,lang,rate);};
+  googleAudio.play().catch(()=>{if(token===speakToken)speakInternal(text,lang,rate);});
+}
+
+// ---- keyboard ----
+const keyEls={};let specByCode={};
+function subLabel(spec){
+  const kind=modeDef().kind,normal=spec.normal;
+  if(kind==="korean"){
+    const labels=META.koreanLabels[normal.toLowerCase()]||[];
+    if(labels.length)return labels[S.shift&&labels.length>1?1:0];
+    return "";
+  }
+  if(kind==="zhuyin")return META.zhuyinLabels[normal]||"";
+  if(kind==="kana"){
+    if(S.shift){
+      const shifted=META.kanaShiftLabels[normal.toUpperCase()]
+        ||META.kanaShiftLabels[spec.shifted]||"";
+      if(shifted)return shifted;
+    }
+    if(normal==="0")return S.shift?"を":"わ";
+    return META.kanaLabels[normal]||"";
+  }
+  if(kind==="russian"){
+    const c=META.russianLabels[normal.toLowerCase()]||META.russianLabels[normal]||"";
+    return c&&S.shift?c.toUpperCase():c;
+  }
+  return "";
+}
+function buildKeyboard(){
+  const kb=$("keyboard");kb.innerHTML="";
+  for(const row of META.layout){
+    const rowEl=document.createElement("div");rowEl.className="krow";
+    for(const spec of row){
+      specByCode[spec.code]=spec;
+      const b=document.createElement("button");
+      b.type="button";b.className="key"+(spec.wide?" "+spec.wide:"");
+      b.dataset.code=spec.code;
+      b.setAttribute("aria-label",spec.normal||spec.code);
+      b.addEventListener("pointerdown",ev=>{
+        ev.preventDefault();pressKey(spec.code);});
+      rowEl.appendChild(b);keyEls[spec.code]=b;
+    }
+    kb.appendChild(rowEl);
+  }
+  refreshKeyLabels();
+}
+function refreshKeyLabels(){
+  for(const code in keyEls){
+    const spec=specByCode[code],el=keyEls[code];
+    let main=S.shift&&spec.shifted?spec.shifted:spec.normal;
+    if(code==="Space")main=modeDef().kind==="zhuyin"?"SPACE · 1声"
+      :modeDef().kind==="korean"?"공백":"SPACE";
+    else if(code.startsWith("Key"))main=main.toUpperCase();
+    const sub=subLabel(spec);
+    el.innerHTML=sub
+      ?`<span class="main" style="font-size:clamp(9px,2.2vw,13px)">${esc(main)}</span><span class="sub">${esc(sub)}</span>`
+      :`<span class="main">${esc(main)}</span>`;
+    el.classList.toggle("shift-on",
+      S.shift&&(code==="ShiftLeft"||code==="ShiftRight"));
+  }
+}
+// char to feed when a screen key is tapped
+function charForTap(spec){
+  const kind=modeDef().kind;
+  if(spec.code==="Space")return " ";
+  if(kind==="kana"){
+    if(S.shift&&spec.code==="Digit0")return "を";
+    if(S.shift){
+      const shiftChars={"Digit3":"#","KeyE":"E","Digit4":"$","Digit5":"%",
+        "Digit6":"&","Digit7":"'","Digit8":"(","Digit9":")","KeyZ":"Z"};
+      if(shiftChars[spec.code])return shiftChars[spec.code];
+    }
+    return spec.normal.length===1?spec.normal:"";
+  }
+  if(kind==="zhuyin"){
+    if(S.shift&&(spec.code==="Slash"||spec.code==="Digit1"))return spec.shifted;
+    return spec.normal.length===1?spec.normal:"";
+  }
+  if(kind==="korean"){
+    if(spec.code.startsWith("Key")){
+      const upper=spec.code[3];
+      return S.shift&&"QWERTOP".includes(upper)?upper:upper.toLowerCase();
+    }
+    return S.shift&&spec.shifted?spec.shifted
+      :(spec.normal.length===1?spec.normal:"");
+  }
+  // normal / russian: shifted symbol or normal char
+  if(S.shift&&spec.shifted)return spec.shifted;
+  return spec.normal.length===1?spec.normal:"";
+}
+function pressKey(code){
+  const spec=specByCode[code];if(!spec)return;
+  flashKey(code,true);
+  if(code==="ShiftLeft"||code==="ShiftRight"){
+    S.shift=!S.shift;refreshKeyLabels();renderKeyboardHints();return;
+  }
+  if(code==="CapsLock"||code==="Tab"||code==="Backspace"||code==="Enter"
+     ||code==="Backquote")return;
+  const ch=charForTap(spec);
+  if(S.shift){S.shift=false;refreshKeyLabels();}
+  if(ch)typeChar(ch,code);
+}
+function flashKey(code,ok){
+  const el=keyEls[code];if(!el)return;
+  el.classList.add("pressed");
+  setTimeout(()=>el.classList.remove("pressed"),140);
+}
+// expected char -> [code, shift] for next-key guide
+function physicalFor(ch){
+  const kind=modeDef().kind;
+  if(ch===" ")return["Space",false];
+  if(kind==="russian"){
+    if(ch==="ё"||ch==="е")return["KeyT",false];
+    const rev=Object.entries(META.russianLabels).find(([,v])=>v===ch.toLowerCase());
+    if(rev)ch=rev[0];
+  }
+  if(kind==="korean"&&/[\u3131-\u3163\uac00-\ud7a3]/.test(ch))return null;
+  if(kind==="kana"&&ch==="を")return["Digit0",true];
+  for(const row of META.layout)for(const spec of row){
+    if(spec.wide&&spec.code!=="Space")continue;
+    if(spec.normal===ch)return[spec.code,false];
+    if(spec.shifted===ch)return[spec.code,true];
+    if(spec.normal.length===1&&spec.normal.toLowerCase()===ch.toLowerCase()
+       &&/[a-z]/i.test(ch))
+      return[spec.code,ch===ch.toUpperCase()&&kind!=="kana"];
+  }
+  return null;
+}
+function renderKeyboardHints(wrongCode=""){
+  const primary=new Set(),alt=new Set();
+  let primaryShift=false,altShift=false;
+  if(S.active&&!S.interstitial&&S.input){
+    const hints=S.input.hints(S.mode);
+    for(const ch in hints){
+      const phys=physicalFor(ch);if(!phys)continue;
+      const[code,shift]=phys;
+      if(hints[ch]===0){primary.add(code);primaryShift=primaryShift||shift;}
+      else{alt.add(code);altShift=altShift||shift;}
+    }
+  }
+  if(primaryShift){primary.add("ShiftLeft");primary.add("ShiftRight");}
+  else if(altShift){alt.add("ShiftLeft");alt.add("ShiftRight");}
+  for(const code in keyEls){
+    const el=keyEls[code];
+    el.classList.toggle("next",primary.has(code));
+    el.classList.toggle("alt",!primary.has(code)&&alt.has(code));
+    el.classList.toggle("wrong",code===wrongCode);
+  }
+}
+
+// ---- rendering ----
+function setRunner(phase){
+  const name={idle:"Idle",move:"Move",groggy:"Groggy"}[phase]||"Idle";
+  const src=`assets/gif/Butter-${name}.gif`;
+  if(!$("runner").src.endsWith(src))$("runner").src=src;
+}
+function progressFraction(){
+  if(!S.session.length)return 0;
+  let frac=0;
+  if(S.input&&!S.interstitial&&!S.finished&&S.units.length)
+    frac=S.input.confirmed()/S.units.length;
+  return Math.min(1,(S.completedLines+frac)/S.session.length);
+}
+function renderProgress(){
+  const f=progressFraction();
+  $("fill").style.width=(f*100)+"%";
+  const left=`max(32px, calc(6px + (100% - 12px) * ${f}))`;
+  $("runner").style.left=left;
+  $("badge").style.left=left;
+  const total=(S.active||S.finished)?Math.max(1,S.session.length):10;
+  const cur=Math.min(total,(S.active||S.finished)?S.qIndex+1:1);
+  $("badge").textContent=`${String(cur).padStart(2,"0")}/${String(total).padStart(2,"0")}`;
+}
+function renderSentence(){
+  const d=curData();if(!d)return;
+  const confirmed=S.input?S.input.confirmed():0;
+  const joined=S.units.map(u=>u[0]).join("");
+  const trackUnits=joined===d.s||!(S.mode==="ja_romaji"||S.mode==="ja_kana");
+  let html="",offset=0;
+  if(trackUnits){
+    S.units.forEach((unit,index)=>{
+      for(const ch of unit[0]){
+        const cat=d.pos[offset++]||".";
+        const base=POS_COLORS[cat];
+        let color,deco="";
+        if(index<confirmed)color=base?dim(base):DONE;
+        else if(S.active&&!S.interstitial&&index===confirmed){
+          color=base||CURRENT;deco=' class="cur"';
+        }else color=base||INK;
+        html+=`<span${deco} style="color:${color}">${esc(ch)}</span>`;
+      }
+    });
+  }else{
+    // Japanese kanji prompt: static POS colours, progress on reading row
+    [...d.s].forEach((ch,i)=>{
+      html+=`<span style="color:${POS_COLORS[d.pos[i]]||INK}">${esc(ch)}</span>`;
+    });
+  }
+  $("sentence").innerHTML=html;
+  $("translation").textContent=d.t&&d.t!==d.s?d.t:"";
+  $("modeLine").textContent=`${modeDef().label}　${Math.min(S.qIndex+1,10)} / 10 問`;
+}
+function renderReading(){
+  const d=curData();if(!d)return;
+  const reading=$("reading"),trans=$("transcription");
+  if(S.mode==="ko"||S.mode==="ru"){
+    reading.hidden=true;trans.hidden=false;
+    trans.textContent=typeof d.r==="string"?d.r:"";
+    return;
+  }
+  trans.hidden=true;
+  if(S.mode==="en"||!Array.isArray(d.r)){
+    reading.hidden=true;reading.innerHTML="";return;
+  }
+  reading.hidden=false;
+  const confirmed=S.input?S.input.confirmed():0;
+  const partial=S.input?S.input.partial(confirmed):"";
+  let html='<div class="spacer"></div>';
+  d.r.forEach((pair,index)=>{
+    const[main,staticSub]=pair;
+    const isCur=index===confirmed&&S.active&&!S.interstitial&&!S.finished;
+    let sub=staticSub,done=0;
+    if(S.mode==="ja_romaji"){
+      const variants=S.units[index][1];
+      sub=variants[0]||"";
+      if(index===confirmed&&partial){
+        const chosen=variants.find(v=>v.startsWith(partial));
+        if(chosen)sub=chosen;
+        done=Math.min(sub.length,partial.length);
+      }
+    }else if(index===confirmed&&partial){
+      const spelling=S.units[index][1][0]||"";
+      done=spelling?Math.floor(sub.length*partial.length/spelling.length):0;
+    }
+    const mainColor=index<confirmed?DONE:isCur?"#ffd9a0":INK;
+    let subHtml="";
+    [...sub].forEach((ch,pos)=>{
+      if(index<confirmed||pos<done)subHtml+=`<span class="done">${esc(ch)}</span>`;
+      else if(isCur&&pos===done)subHtml+=`<span class="nextch">${esc(ch)}</span>`;
+      else subHtml+=esc(ch);
+    });
+    html+=`<div class="unit${S.mode==="zh_pinyin"?" pinyin":""}${isCur?" cur":""}">`
+      +`<div class="main" style="color:${mainColor}">${esc(main)}</div>`
+      +(sub?`<div class="sub">${subHtml}</div>`:"")+`</div>`;
+  });
+  html+='<div class="spacer"></div>';
+  reading.innerHTML=html;
+  const cur=reading.querySelector(".unit.cur");
+  if(cur)cur.scrollIntoView({block:"nearest",inline:"center"});
+}
+function renderInput(){
+  let visual=S.typed;
+  if(S.mode==="ja_kana"||S.mode==="zh_zhuyin"){
+    const confirmed=S.input?S.input.confirmed():0;
+    visual=S.units.slice(0,confirmed).map(u=>u[0]).join("");
+  }else if(S.mode==="ru"){
+    visual=[...S.typed].map(ch=>META.russianLabels[ch]||ch).join("");
+  }else if(S.mode==="ko"){
+    visual=[...S.typed].map(ch=>{
+      const labels=META.koreanLabels[ch.toLowerCase()];
+      if(labels&&/[a-z]/i.test(ch))
+        return labels[ch===ch.toUpperCase()&&labels.length>1?1:0];
+      return ch;
+    }).join("");
+  }
+  $("inputText").textContent=visual;
+}
+function updateCombo(pop=false){
+  const el=$("combo");
+  clearTimeout(S.comboTimer);
+  if(S.combo>=2&&S.active){
+    el.textContent=`${S.combo} COMBO`;
+    el.classList.add("show");
+    if(pop){el.classList.remove("pop");void el.offsetWidth;el.classList.add("pop");}
+    S.comboTimer=setTimeout(()=>el.classList.remove("show"),2000);
+  }else el.classList.remove("show");
+}
+function renderAll(){
+  renderSentence();renderReading();renderInput();
+  renderProgress();renderKeyboardHints();
+}
+
+// ---- game flow ----
+function loadQuestion(speak=true){
+  const d=curData();if(!d)return;
+  S.units=d.u;S.input=new InputState(S.units);S.typed="";
+  S.interstitial=false;
+  renderAll();
+  if(speak&&S.active)speakPrompt();
+}
+function startGame(){
+  if(!DATA)return;
+  S.generation++;stopVoice();
+  const pool=[...DATA.phrases];
+  S.session=[];
+  for(let i=0;i<10&&pool.length;i++)
+    S.session.push(pool.splice(Math.random()*pool.length|0,1)[0]);
+  S.qIndex=0;S.completedLines=0;S.completedChars=0;S.keyCount=0;
+  S.errors=0;S.combo=0;S.maxCombo=0;S.shift=false;
+  S.active=true;S.finished=false;S.startedAt=performance.now();
+  $("endBtn").hidden=false;
+  $("startBtn").textContent="最初からやり直す";
+  $("helper").textContent=modeDef().helper;
+  refreshKeyLabels();updateCombo();setRunner("move");
+  loadQuestion(true);
+}
+function typeChar(raw,code=""){
+  if(!S.active||S.interstitial||S.finished||!S.input)return;
+  if(!raw||raw.length!==1)return;
+  const ch=(S.mode==="ja_kana"||S.mode==="ko")?raw:raw.toLowerCase();
+  if(!S.input.feed(ch)){addError(ch,code);return;}
+  S.keyCount++;S.combo++;S.maxCombo=Math.max(S.maxCombo,S.combo);
+  updateCombo(S.combo%10===0);
+  if(performance.now()<S.groggyUntil||$("runner").src.includes("Groggy"))
+    setRunner("move");
+  playSe(seOk);
+  S.typed+=ch;
+  const shell=$("inputShell");
+  shell.classList.add("flash-ok");
+  setTimeout(()=>shell.classList.remove("flash-ok"),160);
+  renderAll();
+  if(S.input.complete)completeSentence();
+}
+function addError(ch,code=""){
+  S.errors++;S.combo=0;updateCombo();
+  playSe(seNg);
+  S.groggyUntil=performance.now()+1600;setRunner("groggy");
+  let wrong=code;
+  if(!wrong){const phys=physicalFor(ch);wrong=phys?phys[0]:"";}
+  renderKeyboardHints(wrong);
+  const shell=$("inputShell");
+  shell.classList.add("flash-ng","shake");
+  setTimeout(()=>shell.classList.remove("flash-ng","shake"),320);
+  const gen=S.generation;
+  setTimeout(()=>{if(gen===S.generation&&S.active&&!S.finished)
+    renderKeyboardHints();},1100);
+}
+function completeSentence(){
+  S.interstitial=true;S.completedLines++;
+  S.completedChars+=S.units.reduce((n,u)=>n+u[0].length,0);
+  renderAll();
+  const gen=S.generation;
+  if(S.qIndex+1>=S.session.length){finishGame(false);return;}
+  setTimeout(()=>{
+    if(gen!==S.generation||!S.active)return;
+    S.qIndex++;loadQuestion(true);
+  },450);
+}
+function fmtTime(ms){
+  const s=Math.max(0,Math.floor(ms/1000));
+  return `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+}
+function finishGame(endedEarly){
+  if(!S.active)return;
+  const partial=endedEarly&&!S.interstitial&&S.input
+    ?S.units.slice(0,S.input.confirmed()).reduce((n,u)=>n+u[0].length,0):0;
+  const inputChars=S.completedChars+partial;
+  const elapsedMs=performance.now()-S.startedAt;
+  const elapsedSec=Math.max(elapsedMs/1000,0.001);
+  const finishedQ=Math.min(S.completedLines,S.session.length);
+  S.generation++;S.active=false;S.interstitial=false;S.finished=true;
+  stopVoice();updateCombo();setRunner("idle");
+  $("endBtn").hidden=true;
+  $("startBtn").textContent="ゲームをスタート";
+  renderAll();
+  const keySpeed=S.keyCount/elapsedSec;
+  const inputSpeed=inputChars/elapsedSec;
+  // highscores: localStorage top5 per mode, early exit never recorded
+  const storeKey="kanaTypingHighscores";
+  let all={};
+  try{all=JSON.parse(localStorage.getItem(storeKey)||"{}");}catch(e){}
+  let rows=Array.isArray(all[S.mode])?all[S.mode]:[];
+  let newRank=-1;
+  if(!endedEarly&&finishedQ===S.session.length&&keySpeed>0){
+    const rec={score:keySpeed,recordedAt:Date.now()};
+    rows=[...rows,rec].sort((a,b)=>b.score-a.score);
+    newRank=rows.indexOf(rec);
+    if(newRank>=5)newRank=-1;
+    rows=rows.slice(0,5);all[S.mode]=rows;
+    try{localStorage.setItem(storeKey,JSON.stringify(all));}catch(e){}
+  }
+  $("resultTitle").textContent=endedEarly?"途中で終了しました":"おつかれさまでした。";
+  $("resultSub").textContent=`${modeDef().label} · `
+    +(endedEarly?`途中終了 · ${finishedQ}/${S.session.length}問完了`
+                :`${S.session.length}問を完了`);
+  $("scoreRows").innerHTML=Array.from({length:5},(_,rank)=>{
+    const rec=rows[rank];
+    let text="—";
+    if(rec){
+      text=`${rec.score.toFixed(2)} Key/秒`;
+      if(rec.recordedAt){
+        const d=new Date(rec.recordedAt);
+        text+=`  (${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")})`;
+      }
+    }
+    return `<div class="scoreRow${rank===newRank?" new":""}">`
+      +`<span>${rank+1}位</span><span class="val">${esc(text)}</span></div>`;
+  }).join("");
+  const cards=[["入力時間",fmtTime(elapsedMs)],
+    ["入力速度",`${inputSpeed.toFixed(2)} 文字/秒`],
+    ["キー押下数/秒",`${keySpeed.toFixed(2)} Key/秒`],
+    ["合計入力文字数",`${inputChars}文字`],
+    ["ミスタイプ",`${S.errors}回`],
+    ["最大COMBO",`${S.maxCombo}`]];
+  $("metrics").innerHTML=cards.map(([k,v])=>
+    `<div class="metric"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join("");
+  $("resultOverlay").classList.add("show");
+}
+
+// ---- physical keyboard ----
+function charForPhysical(ev){
+  const code=ev.code,kind=modeDef().kind,shift=ev.shiftKey;
+  const spec=specByCode[code];
+  if(kind==="ja_kana"||kind==="kana"){
+    if(ev.key==="を"||(code==="Digit0"&&shift))return "を";
+    if(!spec||spec.wide)return code==="Space"?" ":"";
+    // reuse tap conversion with the physical shift state
+    const saved=S.shift;S.shift=shift;
+    const ch=charForTap(spec);S.shift=saved;return ch;
+  }
+  if(kind==="zhuyin"){
+    if(ev.key==="?"||ev.key==="!")return ev.key;
+    if(META.zhuyinLabels[ev.key]!==undefined||"0123456789".includes(ev.key))
+      return ev.key;
+    if(code.startsWith("Key"))return code[3].toLowerCase();
+    if(code.startsWith("Digit"))return code[5];
+    return {"Space":" ","Minus":"-","Semicolon":";", "Comma":",",
+      "Period":".","Slash":"/"}[code]||"";
+  }
+  if(kind==="korean"){
+    if(/[\u3131-\u3163\uac00-\ud7a3]/.test(ev.key))return ev.key;
+    if(code.startsWith("Key")){
+      const upper=code[3];
+      return shift&&"QWERTOP".includes(upper)?upper:upper.toLowerCase();
+    }
+    if(code==="Space")return " ";
+    return ev.key.length===1&&ev.key.charCodeAt(0)<128?ev.key:"";
+  }
+  if(kind==="russian"){
+    if(/[\u0400-\u04ff]/.test(ev.key))return ev.key.toLowerCase();
+    if(code.startsWith("Key"))return code[3].toLowerCase();
+    if(spec&&!spec.wide){
+      if(shift&&spec.shifted)return spec.shifted;
+      if(spec.normal.length===1)return spec.normal;
+    }
+    if(ev.key.length===1&&ev.key.charCodeAt(0)<128)return ev.key;
+    return code==="Space"?" ":"";
+  }
+  if(ev.key.length===1)return ev.key;
+  return code==="Space"?" ":"";
+}
+document.addEventListener("keydown",ev=>{
+  if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
+  if(ev.key==="Backspace"||ev.key==="Tab"){ev.preventDefault();return;}
+  if(ev.key==="Shift"){
+    if(!S.shift){S.shift=true;refreshKeyLabels();renderKeyboardHints();}
+    return;
+  }
+  if(!S.active){
+    if(ev.key==="Enter")startGame();
+    return;
+  }
+  ev.preventDefault();
+  if(specByCode[ev.code])flashKey(ev.code,true);
+  const ch=charForPhysical(ev);
+  if(ch)for(const single of ch)typeChar(single,ev.code);
+});
+document.addEventListener("keyup",ev=>{
+  if(ev.key==="Shift"){S.shift=false;refreshKeyLabels();renderKeyboardHints();}
+});
+
+// ---- controls / init ----
+function refreshVoiceOptions(){
+  const sel=$("voiceSel"),prev=sel.value;
+  const name=modeDef().langName;
+  sel.innerHTML=`<option value="none">ボイスなし</option>`
+    +`<option value="internal">内部音声（${name}）</option>`
+    +`<option value="google">Google読み上げ（${name}）</option>`;
+  let remembered=null;
+  try{remembered=localStorage.getItem("kanaTypingVoice:"+S.mode);}catch(e){}
+  sel.value=["none","internal","google"].includes(remembered)?remembered:"google";
+  if(prev&&sel.value!==prev&&S.active&&!S.interstitial)speakPrompt();
+}
+function initControls(){
+  const modeSel=$("modeSel");
+  modeSel.innerHTML=MODES.map(m=>`<option value="${m.id}">${m.label}</option>`).join("");
+  modeSel.value=S.mode;
+  modeSel.addEventListener("change",()=>{
+    S.mode=modeSel.value;S.shift=false;
+    S.active=false;S.finished=false;S.session=[];S.qIndex=0;
+    S.completedLines=0;S.combo=0;stopVoice();setRunner("idle");
+    $("endBtn").hidden=true;$("startBtn").textContent="ゲームをスタート";
+    $("helper").textContent=modeDef().helper;
+    refreshVoiceOptions();refreshKeyLabels();
+    // preview first phrase of the mode
+    S.session=[DATA.phrases[0]];S.units=curData().u;
+    S.input=new InputState(S.units);S.typed="";
+    renderAll();updateCombo();
+  });
+  $("voiceSel").addEventListener("change",()=>{
+    try{localStorage.setItem("kanaTypingVoice:"+S.mode,voiceSource());}catch(e){}
+    stopVoice();
+    if(S.active&&!S.interstitial)speakPrompt();
+  });
+  const rateSel=$("rateSel");
+  rateSel.innerHTML=[["0.5","0.5倍"],["0.75","0.75倍"],["1","1倍（標準）"],
+    ["1.25","1.25倍"],["1.5","1.5倍"]]
+    .map(([v,l])=>`<option value="${v}">${l}</option>`).join("");
+  let rate="1";
+  try{rate=localStorage.getItem("kanaTypingRate")||"1";}catch(e){}
+  rateSel.value=["0.5","0.75","1","1.25","1.5"].includes(rate)?rate:"1";
+  rateSel.addEventListener("change",()=>{
+    try{localStorage.setItem("kanaTypingRate",rateSel.value);}catch(e){}
+    stopVoice();
+    if(S.active&&!S.interstitial)speakPrompt();
+  });
+  $("startBtn").addEventListener("click",startGame);
+  $("endBtn").addEventListener("click",()=>finishGame(true));
+  $("resultClose").addEventListener("click",()=>{
+    $("resultOverlay").classList.remove("show");});
+  $("resultOverlay").addEventListener("click",ev=>{
+    if(ev.target===$("resultOverlay"))
+      $("resultOverlay").classList.remove("show");});
+  $("legend").innerHTML=Object.keys(POS_COLORS).map(k=>
+    `<span style="color:${POS_COLORS[k]}">■</span>${POS_LABELS[k]}`).join("　");
+  refreshVoiceOptions();
+}
+async function init(){
+  try{
+    const res=await fetch("data/game.json");
+    DATA=await res.json();META=DATA.meta;
+  }catch(e){
+    $("sentence").textContent="例文データを読み込めませんでした";
+    return;
+  }
+  buildKeyboard();initControls();
+  $("helper").textContent=modeDef().helper;
+  S.session=[DATA.phrases[0]];S.units=curData().u;
+  S.input=new InputState(S.units);
+  renderAll();
+  if("serviceWorker" in navigator)
+    navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+init();
+</script>
+</body>
+</html>
