@@ -218,19 +218,19 @@ button{font-family:inherit; cursor:pointer}
 const MODES=[
  {id:"ja_romaji",label:"日本語・フリック入力",lang:"ja",langName:"日本語",
   placeholder:"タップしてフリック入力",
-  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。全10問です。"},
+  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。「。」は入力不要です。全10問です。"},
  {id:"ja_kana",label:"日本語・かなフリック入力",lang:"ja",langName:"日本語",
   placeholder:"タップしてフリック入力",
-  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。全10問です。"},
+  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。「。」は入力不要です。全10問です。"},
  {id:"en",label:"英語",lang:"en",langName:"英語",
   placeholder:"タップしてqwerty入力",
   helper:"英語キーボード（qwerty）で英文をそのまま入力してください。全10問です。"},
  {id:"zh_pinyin",label:"中国語（簡体字）・拼音入力",lang:"zh-CN",langName:"中国語（簡体）",
   placeholder:"タップして拼音入力",
-  helper:"拼音キーボード（qwerty）でピンインを入力してください（声調数字は不要です）。全10問です。"},
+  helper:"拼音キーボード（qwerty）でピンインを入力してください（声調数字と「。」は不要です）。全10問です。"},
  {id:"zh_zhuyin",label:"中国語（繁体字）・注音入力",lang:"zh-TW",langName:"中国語（繁体）",
   placeholder:"タップして注音入力",
-  helper:"注音キーボードで注音を入力してください（漢字で確定しても可）。全10問です。"},
+  helper:"注音キーボードで注音を入力してください（漢字で確定しても可。「。」は入力不要です）。全10問です。"},
  {id:"ko",label:"韓国語",lang:"ko",langName:"韓国語",
   placeholder:"탭하여 한글 입력",
   helper:"2벌식 키보드로 한글을 입력하세요. 全10問です。"},
@@ -282,7 +282,7 @@ const S={
   session:[],qIndex:0,units:[],input:null,typed:"",
   errors:0,combo:0,maxCombo:0,keyCount:0,completedChars:0,completedLines:0,
   startedAt:0,groggyUntil:0,generation:0,comboTimer:0,
-  reading:[],history:[],composing:false,pending:"",lastInputValue:"",
+  reading:[],sentenceMap:null,history:[],composing:false,pending:"",lastInputValue:"",
 };
 const modeDef=()=>MODES.find(m=>m.id===S.mode);
 const curPhrase=()=>S.session[S.qIndex]||null;
@@ -439,23 +439,41 @@ function speakPrompt(){
 //     hangul/cyrillic char first, dubeolsik/JCUKEN as alternatives)
 // zh_zhuyin: zhuyin reading first, the hanzi itself second (IME may
 //     commit the candidate), keystroke sequence as alternative
-const JA_ALIASES={"?":["？"],"!":["！"],"、":[",","，"],"。":[".","．"],
-  "ー":["-","－"]};
+const JA_ALIASES={"?":["？"],"!":["！"],"、":[",","，"],"ー":["-","－"]};
+// Native keyboards produce fullwidth punctuation (，？！ etc.) while the
+// data's expected values are often halfwidth (,?!). Accept both forms
+// for punctuation units that actually occur in the data. Keyed by the
+// unit text only, so physical-key-position variants (e.g. ja_kana ","
+// for ね) never gain punctuation aliases.
+const PUNCT_ALIASES={
+  ",":["，","、"],"，":[",","、"],"、":[",","，"],
+  "?":["？"],"？":["?"],"!":["！"],"！":["!"],
+  ".":["．"],"'":["’"],"-":["－"],
+};
+const FULLWIDTH_PUNCT={"?":"？","!":"！",",":"，"};
 function transformUnits(d){
-  const reading=Array.isArray(d.r)?d.r.map(pair=>[...pair]):[];
+  let reading=Array.isArray(d.r)?d.r.map(pair=>[...pair]):[];
   let units;
   if(S.mode==="ja_romaji"||S.mode==="ja_kana"){
     units=d.u.map(([text,variants])=>{
       const extra=JA_ALIASES[text]||[];
-      return [text,[...new Set([text,...extra,...variants])]];
+      // Prompt/reading show ？！, so make those the unit text too.
+      const shown=FULLWIDTH_PUNCT[text]||text;
+      return [shown,[...new Set([shown,text,...extra,...variants])]];
     });
+    reading.forEach(pair=>{pair[0]=FULLWIDTH_PUNCT[pair[0]]||pair[0];});
   }else if(S.mode==="zh_pinyin"){
     // Pinyin only: no tone-digit input, and no digit in the reading row
     // (the tone-marked pinyin display itself is kept).
     const strip=v=>/^[a-z]+[1-5]$/.test(v)?v.slice(0,-1):v;
     units=d.u.map(([text,variants])=>
       [text,[...new Set(variants.map(strip))]]);
-    reading.forEach(pair=>{pair[1]=pair[1].replace(/[1-5]$/,"");});
+    reading.forEach(pair=>{
+      pair[1]=pair[1].replace(/[1-5]$/,"");
+      // Reading row shows the fullwidth punctuation the Chinese
+      // keyboard actually produces (，？！), not ,?!.
+      if(FULLWIDTH_PUNCT[pair[1]])pair[1]=FULLWIDTH_PUNCT[pair[1]];
+    });
   }else if(S.mode==="zh_zhuyin"){
     units=d.u.map(([text,variants],i)=>{
       const sub=reading[i]?reading[i][1]:"";
@@ -465,7 +483,32 @@ function transformUnits(d){
   }else{
     units=d.u.map(([text,variants])=>[text,[...variants]]);
   }
-  return {units,reading};
+  // Fullwidth/halfwidth punctuation aliases. For zh modes the unit
+  // text itself (，？！) is what the native keyboard produces, so put
+  // it first; the halfwidth form stays accepted.
+  units=units.map(([text,variants])=>{
+    const aliases=PUNCT_ALIASES[text];
+    if(!aliases)return [text,variants];
+    const head=S.mode.startsWith("zh_")?[text]:[];
+    return [text,[...new Set([...head,...variants,...aliases])]];
+  });
+  // 「。」 is not typed in any mode: drop it from the input/reading
+  // units. The prompt still shows it (sentenceMap marks it -1), and
+  // typeChar silently ignores a stray 。 so IME commits that include
+  // it do not count as mistakes. Halfwidth "." stays required.
+  const keep=units.map(u=>u[0]!=="。");
+  let sentenceMap=null;
+  if(units.map(u=>u[0]).join("")===d.s){
+    sentenceMap=[];let idx=0;
+    units.forEach((u,i)=>{
+      const mapped=keep[i]?idx++:-1;
+      for(const ch of u[0])sentenceMap.push(mapped);
+    });
+  }
+  units=units.filter((_,i)=>keep[i]);
+  if(reading.length===keep.length)
+    reading=reading.filter((_,i)=>keep[i]);
+  return {units,reading,sentenceMap};
 }
 const inputEl=()=>$("nativeInput");
 function updateInputAttrs(){
@@ -570,21 +613,20 @@ function renderProgress(){
 function renderSentence(){
   const d=curData();if(!d)return;
   const confirmed=S.input?S.input.confirmed():0;
-  const joined=S.units.map(u=>u[0]).join("");
-  const trackUnits=joined===d.s||!(S.mode==="ja_romaji"||S.mode==="ja_kana");
-  let html="",offset=0;
-  if(trackUnits){
-    S.units.forEach((unit,index)=>{
-      for(const ch of unit[0]){
-        const cat=d.pos[offset++]||".";
-        const base=POS_COLORS[cat];
-        let color,deco="";
-        if(index<confirmed)color=base?dim(base):DONE;
-        else if(S.active&&!S.interstitial&&index===confirmed){
-          color=base||CURRENT;deco=' class="cur"';
-        }else color=base||INK;
-        html+=`<span${deco} style="color:${color}">${esc(ch)}</span>`;
-      }
+  let html="";
+  if(S.sentenceMap){
+    // Unit texts concatenate to the prompt: track progress per char.
+    // Chars mapped to -1 (「。」) are shown but never typed, so they
+    // stay dimmed and never become the current position.
+    [...d.s].forEach((ch,offset)=>{
+      const index=S.sentenceMap[offset];
+      const base=POS_COLORS[d.pos[offset]||"."];
+      let color,deco="";
+      if(index<0||index<confirmed)color=base?dim(base):DONE;
+      else if(S.active&&!S.interstitial&&index===confirmed){
+        color=base||CURRENT;deco=' class="cur"';
+      }else color=base||INK;
+      html+=`<span${deco} style="color:${color}">${esc(ch)}</span>`;
     });
   }else{
     // Japanese kanji prompt: static POS colours, progress on reading row
@@ -655,7 +697,7 @@ function renderAll(){
 function loadQuestion(speak=true){
   const d=curData();if(!d)return;
   const t=transformUnits(d);
-  S.units=t.units;S.reading=t.reading;
+  S.units=t.units;S.reading=t.reading;S.sentenceMap=t.sentenceMap;
   S.input=new InputState(S.units);S.typed="";S.history=[];
   S.interstitial=false;
   updateInputAttrs();
@@ -686,6 +728,11 @@ function startGame(){
 function typeChar(raw){
   if(!S.active||S.interstitial||S.finished||!S.input)return;
   if(!raw||[...raw].length!==1)return;
+  // 「。」is never typed; ignore it (e.g. included in an IME commit)
+  // instead of counting a mistake. Same for ．in ja/zh modes, where
+  // it can only mean the dropped 。. Halfwidth "." is unaffected.
+  if(raw==="。"||(raw==="．"&&(S.mode.startsWith("ja_")||S.mode.startsWith("zh_"))))
+    return;
   const ch=(S.mode.startsWith("ja_")||S.mode==="ko")?raw:raw.toLowerCase();
   const snap={states:S.input.states.map(st=>({...st})),
     typed:S.typed,keyCount:S.keyCount};
