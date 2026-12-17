@@ -13,9 +13,6 @@
 <style>
 :root{
   --ink:#f5f7f3; --done:#888; --current:#ffd09b;
-  --key-bg:rgba(50,58,52,.72); --key-next:#965123;
-  --key-alt:rgba(122,79,42,.8); --key-wrong:rgba(176,224,238,.9);
-  --key-pressed:rgba(71,124,92,.92);
   --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -27,7 +24,7 @@ body{
   touch-action:manipulation; user-select:none; -webkit-user-select:none;
 }
 #panel{
-  height:100dvh; max-width:1100px; margin:0 auto;
+  height:var(--vvh,100dvh); max-width:1100px; margin:0 auto;
   background:rgba(28,35,30,.38);
   backdrop-filter:blur(9px); -webkit-backdrop-filter:blur(9px);
   display:flex; flex-direction:column; gap:6px;
@@ -68,6 +65,7 @@ body{
 .unit{flex:none; text-align:center; border-radius:4px; padding:1px 3px;
   min-width:34px}
 .unit.cur{background:rgba(223,150,47,.36)}
+.unit.cur .main{text-decoration:underline}
 .unit .main{font-size:24px; font-weight:700; line-height:1.25;
   text-shadow:0 1px 3px rgba(0,0,0,.5)}
 .unit .sub{font-size:13px; font-weight:600; letter-spacing:1px; line-height:1.4;
@@ -83,12 +81,17 @@ body{
   color:rgba(220,232,222,.82); min-height:1.3em;
   text-shadow:0 1px 3px rgba(0,0,0,.55)}
 /* input + buttons */
-#inputShell{flex:none; width:min(700px,94%); margin:0 auto; height:48px;
+#inputShell{flex:none; width:min(700px,94%); margin:0 auto; height:52px;
   background:rgba(13,17,14,.75); border:1px solid rgba(220,232,222,.55);
-  border-radius:8px; display:flex; align-items:center; gap:10px; padding:0 14px}
+  border-radius:8px; display:flex; align-items:center; gap:10px; padding:0 14px;
+  cursor:text}
 #inputShell .dot{color:#79d79a; font-size:13px; flex:none}
-#inputText{font-size:20px; letter-spacing:2px; color:#d9f5de; white-space:nowrap;
-  overflow:hidden; text-overflow:ellipsis}
+#nativeInput{flex:1 1 auto; min-width:0; height:100%; background:transparent;
+  border:0; outline:0; padding:0; color:#d9f5de;
+  font:inherit; font-size:20px; letter-spacing:2px; caret-color:#79d79a}
+#nativeInput::placeholder{color:rgba(217,245,222,.45); font-size:15px;
+  letter-spacing:0}
+#spacer{flex:1 1 auto; min-height:0}
 #inputShell.flash-ok{border-color:#8bc49a}
 #inputShell.flash-ng{border-color:#e88}
 #inputShell.shake{animation:shake .3s ease}
@@ -102,25 +105,6 @@ button{font-family:inherit; cursor:pointer}
 .btn:disabled{opacity:.45}
 #helper{flex:none; text-align:center; font-size:11px;
   color:rgba(220,232,222,.75)}
-/* keyboard */
-#keyboard{flex:1 1 auto; min-height:0; display:flex; flex-direction:column;
-  gap:4px; width:min(1040px,100%); margin:0 auto}
-.krow{flex:1 1 0; display:flex; gap:4px; min-height:0}
-.key{flex:1 1 0; min-width:0; border-radius:5px; border:1px solid rgba(255,255,255,.18);
-  border-bottom-width:2px; background:var(--key-bg); color:#c8d0c8;
-  display:flex; flex-direction:column; align-items:center; justify-content:center;
-  padding:0; line-height:1.1; touch-action:none}
-.key .main{font-size:clamp(10px,2.6vw,16px); font-weight:600}
-.key .sub{font-size:clamp(10px,2.8vw,17px); font-weight:700; color:#a9dfba}
-.key.wide{flex:1.5 1 0} .key.shift{flex:2.2 1 0} .key.space{flex:6.2 1 0}
-.key.next{background:var(--key-next); border-color:#ffd09b; color:#fff7e7}
-.key.next .sub{color:#fff7e7}
-.key.alt{background:var(--key-alt); border-color:#c99a68; color:#ffe9d2}
-.key.alt .sub{color:#ffe9d2}
-.key.wrong{background:var(--key-wrong); color:#17323c}
-.key.wrong .sub{color:#17323c}
-.key.pressed{background:var(--key-pressed); color:#fff}
-.key.shift-on{background:var(--key-next); color:#fff7e7}
 /* bottom controls */
 #controls{flex:none; display:flex; gap:8px; justify-content:center;
   align-items:flex-end; flex-wrap:nowrap; width:100%}
@@ -131,17 +115,19 @@ button{font-family:inherit; cursor:pointer}
   border:1px solid rgba(220,232,222,.4); padding:0 6px}
 /* result */
 #resultOverlay{position:fixed; inset:0; background:rgba(8,12,9,.55);
-  display:none; align-items:center; justify-content:center; z-index:10;
-  padding:14px}
+  display:none; align-items:flex-start; justify-content:center; z-index:10;
+  padding:calc(var(--safe-t) + 64px) 14px calc(var(--safe-b) + 14px)}
 #resultOverlay.show{display:flex}
-#resultCard{position:relative; width:min(760px,96vw); max-height:94dvh;
+#resultCard{position:relative; width:min(760px,96vw);
+  max-height:calc(100dvh - var(--safe-t) - var(--safe-b) - 78px);
   overflow-y:auto; background:#19251e; color:#f0f6f0; border:0;
   border-radius:18px; padding:18px; animation:resultIn .26s ease}
 @keyframes resultIn{from{opacity:0; transform:scale(.94)}}
-#resultCard h2{margin:0 44px 2px 0; font-size:24px}
+#resultCard h2{margin:0 64px 2px 0; font-size:24px}
 #resultSub{color:#b3c9b9; font-size:12px; font-weight:700; margin-bottom:12px}
-#resultClose{position:absolute; top:12px; right:12px; width:40px; height:40px;
-  border-radius:8px; border:0; background:#27362b; color:#fff; font-size:18px}
+#resultClose{position:absolute; top:14px; right:14px; width:52px; height:52px;
+  border-radius:12px; border:0; background:#27362b; color:#fff; font-size:24px;
+  line-height:1; touch-action:manipulation}
 #resultBody{display:flex; gap:12px; flex-wrap:wrap}
 #scoreBox{flex:1 1 260px; background:#223328; border-radius:14px; padding:12px}
 #scoreBox h3{margin:0 0 8px; font-size:17px}
@@ -155,6 +141,13 @@ button{font-family:inherit; cursor:pointer}
 .metric .v{font-size:19px; font-weight:900; color:#d1eed6}
 #resultChar{position:absolute; right:2px; bottom:2px; width:150px; height:150px;
   object-fit:contain; pointer-events:none}
+@media (max-width:560px){
+  #resultCard{padding:14px}
+  #scoreBox{padding:10px}
+  .scoreRow{padding:6px 10px; margin-bottom:5px}
+  .metric{padding:6px 10px}
+  .metric .v{font-size:16px}
+}
 @media (max-height:520px){ /* landscape phones */
   #panel{gap:3px; padding-top:calc(4px + var(--safe-t))}
   #progressWrap{height:34px} #track{top:23px}
@@ -166,9 +159,9 @@ button{font-family:inherit; cursor:pointer}
   .unit.pinyin .sub{font-size:14px}
   #transcription{font-size:15px}
   #translation{font-size:12px}
-  #inputShell{height:26px} #inputText{font-size:15px}
-  .btn{min-height:26px; font-size:13px; padding:0 14px}
-  .ctl select{height:24px; font-size:12px}
+  #inputShell{height:38px} #nativeInput{font-size:16px}
+  .btn{min-height:34px; font-size:13px; padding:0 14px}
+  .ctl select{height:30px; font-size:12px}
   .ctl label{display:none}
   #resultChar{width:100px;height:100px}
 }
@@ -188,13 +181,16 @@ button{font-family:inherit; cursor:pointer}
   <div id="reading"></div>
   <div id="transcription" hidden></div>
   <div id="translation"></div>
-  <div id="inputShell"><span class="dot">●</span><span id="inputText"></span></div>
+  <div id="inputShell"><span class="dot">●</span><input id="nativeInput"
+    type="text" autocomplete="off" autocapitalize="none" autocorrect="off"
+    spellcheck="false" enterkeyhint="done" aria-label="入力欄"
+    placeholder="タップして入力"></div>
   <div id="buttons">
     <button class="btn" id="endBtn" hidden>途中終了して結果を見る</button>
     <button class="btn primary" id="startBtn">ゲームをスタート</button>
   </div>
   <div id="helper">○・～ などはスペースキーで送ります。</div>
-  <div id="keyboard"></div>
+  <div id="spacer"></div>
   <div id="controls">
     <div class="ctl"><label for="modeSel">言語・モード</label>
       <select id="modeSel"></select></div>
@@ -219,20 +215,27 @@ button{font-family:inherit; cursor:pointer}
 <script>
 "use strict";
 const MODES=[
- {id:"ja_romaji",label:"日本語・ローマ字入力",kind:"normal",lang:"ja",langName:"日本語",
-  helper:"表示されたよみをローマ字で入力してください。全10問です。"},
- {id:"ja_kana",label:"日本語・かな入力",kind:"kana",lang:"ja",langName:"日本語",
-  helper:"印字されたかなをタップしてください（濁点・半濁点は後から、拗音・促音はShift）。全10問です。"},
- {id:"en",label:"英語",kind:"normal",lang:"en",langName:"英語",
-  helper:"英文をそのまま入力してください。全10問です。"},
- {id:"zh_pinyin",label:"中国語（簡体字）・拼音入力",kind:"normal",lang:"zh-CN",langName:"中国語（簡体）",
-  helper:"ピンイン＋声調（1〜4、軽声は5）で入力してください。全10問です。"},
- {id:"zh_zhuyin",label:"中国語（繁体字）・注音入力",kind:"zhuyin",lang:"zh-TW",langName:"中国語（繁体）",
-  helper:"表示された注音を入力してください（第1声は Space）。全10問です。"},
- {id:"ko",label:"韓国語",kind:"korean",lang:"ko",langName:"韓国語",
-  helper:"한글 또는 2벌식 키로 입력하세요. 全10問です。"},
- {id:"ru",label:"ロシア語",kind:"russian",lang:"ru",langName:"ロシア語",
-  helper:"ロシア語を入力してください（英字キー位置でも可。ё は е のキー）。全10問です。"},
+ {id:"ja_romaji",label:"日本語・フリック入力",lang:"ja",langName:"日本語",
+  placeholder:"タップしてフリック入力",
+  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。全10問です。"},
+ {id:"ja_kana",label:"日本語・かなフリック入力",lang:"ja",langName:"日本語",
+  placeholder:"タップしてフリック入力",
+  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。全10問です。"},
+ {id:"en",label:"英語",lang:"en",langName:"英語",
+  placeholder:"タップしてqwerty入力",
+  helper:"英語キーボード（qwerty）で英文をそのまま入力してください。全10問です。"},
+ {id:"zh_pinyin",label:"中国語（簡体字）・拼音入力",lang:"zh-CN",langName:"中国語（簡体）",
+  placeholder:"タップして拼音入力",
+  helper:"拼音キーボード（qwerty）でピンイン＋声調数字（1〜4、軽声は5）を入力してください。全10問です。"},
+ {id:"zh_zhuyin",label:"中国語（繁体字）・注音入力",lang:"zh-TW",langName:"中国語（繁体）",
+  placeholder:"タップして注音入力",
+  helper:"注音キーボードで注音を入力してください（漢字で確定しても可）。全10問です。"},
+ {id:"ko",label:"韓国語",lang:"ko",langName:"韓国語",
+  placeholder:"탭하여 한글 입력",
+  helper:"2벌식 키보드로 한글을 입력하세요. 全10問です。"},
+ {id:"ru",label:"ロシア語",lang:"ru",langName:"ロシア語",
+  placeholder:"タップしてロシア語入力",
+  helper:"ロシア語キーボードで入力してください（ё は е でも可）。全10問です。"},
 ];
 const POS_COLORS={s:"#c9a7eb",v:"#f4a6b0",n:"#9ec5e8",a:"#a9dcb2",c:"#f2e2a0"};
 const POS_LABELS={s:"主語",v:"動詞",n:"名詞",a:"形容詞",c:"接続詞"};
@@ -268,34 +271,17 @@ class InputState{
     for(const s of this.states)if(s.index===confirmed&&s.prefix.length>p.length)p=s.prefix;
     return p;
   }
-  hints(modeId){
-    // char -> 0 primary / 1 alternative (ja_romaji ranks like desktop)
-    const hints={};
-    const furthest=Math.max(...this.states.map(s=>s.index),0);
-    for(const st of this.states){
-      if(st.index>=this.units.length)continue;
-      const applicable=this.units[st.index][1].filter(
-        v=>v.startsWith(st.prefix)&&v.length>st.prefix.length);
-      applicable.forEach((v,pos)=>{
-        const ch=v[st.prefix.length];
-        if(ch==="'")return;
-        let rank=1;
-        if(modeId!=="ja_romaji")rank=0;
-        else if(st.index===furthest&&pos===0)rank=0;
-        hints[ch]=Math.min(hints[ch]??1,rank);
-      });
-    }
-    return hints;
-  }
+
 }
 
 // ---- app state ----
-let DATA=null,META=null;
+let DATA=null;
 const S={
   mode:"ja_romaji",active:false,finished:false,interstitial:false,
   session:[],qIndex:0,units:[],input:null,typed:"",
   errors:0,combo:0,maxCombo:0,keyCount:0,completedChars:0,completedLines:0,
-  startedAt:0,shift:false,groggyUntil:0,generation:0,comboTimer:0,
+  startedAt:0,groggyUntil:0,generation:0,comboTimer:0,
+  reading:[],history:[],composing:false,pending:"",lastInputValue:"",
 };
 const modeDef=()=>MODES.find(m=>m.id===S.mode);
 const curPhrase=()=>S.session[S.qIndex]||null;
@@ -346,150 +332,109 @@ function speakPrompt(){
   googleAudio.play().catch(()=>{if(token===speakToken)speakInternal(text,lang,rate);});
 }
 
-// ---- keyboard ----
-const keyEls={};let specByCode={};
-function subLabel(spec){
-  const kind=modeDef().kind,normal=spec.normal;
-  if(kind==="korean"){
-    const labels=META.koreanLabels[normal.toLowerCase()]||[];
-    if(labels.length)return labels[S.shift&&labels.length>1?1:0];
-    return "";
+// ---- native keyboard input ----
+// Expected values per mode, derived from game.json units/reading:
+// ja: kana text itself (flick input; romaji/JIS-key variants kept as
+//     physical-keyboard alternatives)
+// en / zh_pinyin / ko / ru: units as-is (ko/ru already accept the
+//     hangul/cyrillic char first, dubeolsik/JCUKEN as alternatives)
+// zh_zhuyin: zhuyin reading first, the hanzi itself second (IME may
+//     commit the candidate), keystroke sequence as alternative
+const JA_ALIASES={"?":["？"],"!":["！"],"、":[",","，"],"。":[".","．"],
+  "ー":["-","－"]};
+function transformUnits(d){
+  const reading=Array.isArray(d.r)?d.r.map(pair=>[...pair]):[];
+  let units;
+  if(S.mode==="ja_romaji"||S.mode==="ja_kana"){
+    units=d.u.map(([text,variants])=>{
+      const extra=JA_ALIASES[text]||[];
+      return [text,[...new Set([text,...extra,...variants])]];
+    });
+  }else if(S.mode==="zh_zhuyin"){
+    units=d.u.map(([text,variants],i)=>{
+      const sub=reading[i]?reading[i][1]:"";
+      if("○〇～".includes(text)&&reading[i])reading[i][1]="␣";
+      return [text,[...new Set([sub,text,...variants].filter(Boolean))]];
+    });
+  }else{
+    units=d.u.map(([text,variants])=>[text,[...variants]]);
   }
-  if(kind==="zhuyin")return META.zhuyinLabels[normal]||"";
-  if(kind==="kana"){
-    if(S.shift){
-      const shifted=META.kanaShiftLabels[normal.toUpperCase()]
-        ||META.kanaShiftLabels[spec.shifted]||"";
-      if(shifted)return shifted;
+  return {units,reading};
+}
+const inputEl=()=>$("nativeInput");
+function updateInputAttrs(){
+  const el=inputEl(),def=modeDef();
+  el.lang=def.lang;
+  el.setAttribute("inputmode","text");
+  el.placeholder=def.placeholder;
+}
+function syncInputValue(){
+  if(S.composing)return;
+  const el=inputEl();
+  if(el.value!==S.typed)el.value=S.typed;
+  S.lastInputValue=el.value;
+  try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}
+}
+function focusInput(){
+  if($("resultOverlay").classList.contains("show"))return;
+  const el=inputEl();
+  el.focus({preventScroll:true});
+  try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}
+}
+function feedString(str){
+  const chars=[...String(str||"")];
+  for(let i=0;i<chars.length;i++){
+    if(!S.active||S.finished)return;
+    if(S.interstitial){S.pending+=chars.slice(i).join("");return;}
+    typeChar(chars[i]);
+  }
+}
+function undoChar(){
+  if(!S.active||S.interstitial||S.finished||!S.history.length)return;
+  const snap=S.history.pop();
+  S.input.states=snap.states;S.typed=snap.typed;S.keyCount=snap.keyCount;
+  renderAll();
+}
+function initNativeInput(){
+  const el=inputEl();
+  el.addEventListener("compositionstart",()=>{S.composing=true;});
+  el.addEventListener("compositionend",ev=>{
+    S.composing=false;
+    feedString(ev.data||"");
+    syncInputValue();
+  });
+  el.addEventListener("beforeinput",ev=>{
+    if(S.composing||ev.isComposing)return; // IME owns composition
+    const type=ev.inputType||"";
+    if(type.startsWith("delete")){
+      ev.preventDefault();undoChar();syncInputValue();
+    }else if(type==="insertParagraph"||type==="insertLineBreak"){
+      ev.preventDefault();
+      if(!S.active)startGame();
+    }else if(type.startsWith("insert")&&ev.data!=null){
+      ev.preventDefault();feedString(ev.data);syncInputValue();
     }
-    if(normal==="0")return S.shift?"を":"わ";
-    return META.kanaLabels[normal]||"";
-  }
-  if(kind==="russian"){
-    const c=META.russianLabels[normal.toLowerCase()]||META.russianLabels[normal]||"";
-    return c&&S.shift?c.toUpperCase():c;
-  }
-  return "";
-}
-function buildKeyboard(){
-  const kb=$("keyboard");kb.innerHTML="";
-  for(const row of META.layout){
-    const rowEl=document.createElement("div");rowEl.className="krow";
-    for(const spec of row){
-      specByCode[spec.code]=spec;
-      const b=document.createElement("button");
-      b.type="button";b.className="key"+(spec.wide?" "+spec.wide:"");
-      b.dataset.code=spec.code;
-      b.setAttribute("aria-label",spec.normal||spec.code);
-      b.addEventListener("pointerdown",ev=>{
-        ev.preventDefault();pressKey(spec.code);});
-      rowEl.appendChild(b);keyEls[spec.code]=b;
-    }
-    kb.appendChild(rowEl);
-  }
-  refreshKeyLabels();
-}
-function refreshKeyLabels(){
-  for(const code in keyEls){
-    const spec=specByCode[code],el=keyEls[code];
-    let main=S.shift&&spec.shifted?spec.shifted:spec.normal;
-    if(code==="Space")main=modeDef().kind==="zhuyin"?"SPACE · 1声"
-      :modeDef().kind==="korean"?"공백":"SPACE";
-    else if(code.startsWith("Key"))main=main.toUpperCase();
-    const sub=subLabel(spec);
-    el.innerHTML=sub
-      ?`<span class="main" style="font-size:clamp(9px,2.2vw,13px)">${esc(main)}</span><span class="sub">${esc(sub)}</span>`
-      :`<span class="main">${esc(main)}</span>`;
-    el.classList.toggle("shift-on",
-      S.shift&&(code==="ShiftLeft"||code==="ShiftRight"));
-  }
-}
-// char to feed when a screen key is tapped
-function charForTap(spec){
-  const kind=modeDef().kind;
-  if(spec.code==="Space")return " ";
-  if(kind==="kana"){
-    if(S.shift&&spec.code==="Digit0")return "を";
-    if(S.shift){
-      const shiftChars={"Digit3":"#","KeyE":"E","Digit4":"$","Digit5":"%",
-        "Digit6":"&","Digit7":"'","Digit8":"(","Digit9":")","KeyZ":"Z"};
-      if(shiftChars[spec.code])return shiftChars[spec.code];
-    }
-    return spec.normal.length===1?spec.normal:"";
-  }
-  if(kind==="zhuyin"){
-    if(S.shift&&(spec.code==="Slash"||spec.code==="Digit1"))return spec.shifted;
-    return spec.normal.length===1?spec.normal:"";
-  }
-  if(kind==="korean"){
-    if(spec.code.startsWith("Key")){
-      const upper=spec.code[3];
-      return S.shift&&"QWERTOP".includes(upper)?upper:upper.toLowerCase();
-    }
-    return S.shift&&spec.shifted?spec.shifted
-      :(spec.normal.length===1?spec.normal:"");
-  }
-  // normal / russian: shifted symbol or normal char
-  if(S.shift&&spec.shifted)return spec.shifted;
-  return spec.normal.length===1?spec.normal:"";
-}
-function pressKey(code){
-  const spec=specByCode[code];if(!spec)return;
-  flashKey(code,true);
-  if(code==="ShiftLeft"||code==="ShiftRight"){
-    S.shift=!S.shift;refreshKeyLabels();renderKeyboardHints();return;
-  }
-  if(code==="CapsLock"||code==="Tab"||code==="Backspace"||code==="Enter"
-     ||code==="Backquote")return;
-  const ch=charForTap(spec);
-  if(S.shift){S.shift=false;refreshKeyLabels();}
-  if(ch)typeChar(ch,code);
-}
-function flashKey(code,ok){
-  const el=keyEls[code];if(!el)return;
-  el.classList.add("pressed");
-  setTimeout(()=>el.classList.remove("pressed"),140);
-}
-// expected char -> [code, shift] for next-key guide
-function physicalFor(ch){
-  const kind=modeDef().kind;
-  if(ch===" ")return["Space",false];
-  if(kind==="russian"){
-    if(ch==="ё"||ch==="е")return["KeyT",false];
-    const rev=Object.entries(META.russianLabels).find(([,v])=>v===ch.toLowerCase());
-    if(rev)ch=rev[0];
-  }
-  if(kind==="korean"&&/[\u3131-\u3163\uac00-\ud7a3]/.test(ch))return null;
-  if(kind==="kana"&&ch==="を")return["Digit0",true];
-  for(const row of META.layout)for(const spec of row){
-    if(spec.wide&&spec.code!=="Space")continue;
-    if(spec.normal===ch)return[spec.code,false];
-    if(spec.shifted===ch)return[spec.code,true];
-    if(spec.normal.length===1&&spec.normal.toLowerCase()===ch.toLowerCase()
-       &&/[a-z]/i.test(ch))
-      return[spec.code,ch===ch.toUpperCase()&&kind!=="kana"];
-  }
-  return null;
-}
-function renderKeyboardHints(wrongCode=""){
-  const primary=new Set(),alt=new Set();
-  let primaryShift=false,altShift=false;
-  if(S.active&&!S.interstitial&&S.input){
-    const hints=S.input.hints(S.mode);
-    for(const ch in hints){
-      const phys=physicalFor(ch);if(!phys)continue;
-      const[code,shift]=phys;
-      if(hints[ch]===0){primary.add(code);primaryShift=primaryShift||shift;}
-      else{alt.add(code);altShift=altShift||shift;}
-    }
-  }
-  if(primaryShift){primary.add("ShiftLeft");primary.add("ShiftRight");}
-  else if(altShift){alt.add("ShiftLeft");alt.add("ShiftRight");}
-  for(const code in keyEls){
-    const el=keyEls[code];
-    el.classList.toggle("next",primary.has(code));
-    el.classList.toggle("alt",!primary.has(code)&&alt.has(code));
-    el.classList.toggle("wrong",code===wrongCode);
+  });
+  el.addEventListener("input",()=>{
+    // Fallback for browsers/IMEs that insert without usable beforeinput
+    // data (and for paste). Diff against the last synced value.
+    if(S.composing)return;
+    const value=el.value,last=S.lastInputValue;
+    if(value===last)return;
+    if(value.startsWith(last))feedString(value.slice(last.length));
+    else if(last.startsWith(value)){
+      for(let i=0;i<last.length-value.length;i++)undoChar();
+    }else feedString(value);
+    syncInputValue();
+  });
+  $("inputShell").addEventListener("click",focusInput);
+  if(window.visualViewport){
+    const fit=()=>{
+      document.documentElement.style.setProperty(
+        "--vvh",window.visualViewport.height+"px");
+      window.scrollTo(0,0);
+    };
+    window.visualViewport.addEventListener("resize",fit);fit();
   }
 }
 
@@ -554,26 +499,18 @@ function renderReading(){
     return;
   }
   trans.hidden=true;
-  if(S.mode==="en"||!Array.isArray(d.r)){
+  if(S.mode==="en"||!S.reading.length){
     reading.hidden=true;reading.innerHTML="";return;
   }
   reading.hidden=false;
   const confirmed=S.input?S.input.confirmed():0;
   const partial=S.input?S.input.partial(confirmed):"";
   let html='<div class="spacer"></div>';
-  d.r.forEach((pair,index)=>{
+  S.reading.forEach((pair,index)=>{
     const[main,staticSub]=pair;
     const isCur=index===confirmed&&S.active&&!S.interstitial&&!S.finished;
     let sub=staticSub,done=0;
-    if(S.mode==="ja_romaji"){
-      const variants=S.units[index][1];
-      sub=variants[0]||"";
-      if(index===confirmed&&partial){
-        const chosen=variants.find(v=>v.startsWith(partial));
-        if(chosen)sub=chosen;
-        done=Math.min(sub.length,partial.length);
-      }
-    }else if(index===confirmed&&partial){
+    if(index===confirmed&&partial){
       const spelling=S.units[index][1][0]||"";
       done=spelling?Math.floor(sub.length*partial.length/spelling.length):0;
     }
@@ -593,23 +530,7 @@ function renderReading(){
   const cur=reading.querySelector(".unit.cur");
   if(cur)cur.scrollIntoView({block:"nearest",inline:"center"});
 }
-function renderInput(){
-  let visual=S.typed;
-  if(S.mode==="ja_kana"||S.mode==="zh_zhuyin"){
-    const confirmed=S.input?S.input.confirmed():0;
-    visual=S.units.slice(0,confirmed).map(u=>u[0]).join("");
-  }else if(S.mode==="ru"){
-    visual=[...S.typed].map(ch=>META.russianLabels[ch]||ch).join("");
-  }else if(S.mode==="ko"){
-    visual=[...S.typed].map(ch=>{
-      const labels=META.koreanLabels[ch.toLowerCase()];
-      if(labels&&/[a-z]/i.test(ch))
-        return labels[ch===ch.toUpperCase()&&labels.length>1?1:0];
-      return ch;
-    }).join("");
-  }
-  $("inputText").textContent=visual;
-}
+function renderInput(){syncInputValue();}
 function updateCombo(pop=false){
   const el=$("combo");
   clearTimeout(S.comboTimer);
@@ -621,17 +542,23 @@ function updateCombo(pop=false){
   }else el.classList.remove("show");
 }
 function renderAll(){
-  renderSentence();renderReading();renderInput();
-  renderProgress();renderKeyboardHints();
+  renderSentence();renderReading();renderInput();renderProgress();
 }
 
 // ---- game flow ----
 function loadQuestion(speak=true){
   const d=curData();if(!d)return;
-  S.units=d.u;S.input=new InputState(S.units);S.typed="";
+  const t=transformUnits(d);
+  S.units=t.units;S.reading=t.reading;
+  S.input=new InputState(S.units);S.typed="";S.history=[];
   S.interstitial=false;
+  updateInputAttrs();
   renderAll();
   if(speak&&S.active)speakPrompt();
+  if(S.active){
+    focusInput();
+    if(S.pending){const pending=S.pending;S.pending="";feedString(pending);}
+  }
 }
 function startGame(){
   if(!DATA)return;
@@ -641,19 +568,23 @@ function startGame(){
   for(let i=0;i<10&&pool.length;i++)
     S.session.push(pool.splice(Math.random()*pool.length|0,1)[0]);
   S.qIndex=0;S.completedLines=0;S.completedChars=0;S.keyCount=0;
-  S.errors=0;S.combo=0;S.maxCombo=0;S.shift=false;
+  S.errors=0;S.combo=0;S.maxCombo=0;S.pending="";
   S.active=true;S.finished=false;S.startedAt=performance.now();
   $("endBtn").hidden=false;
   $("startBtn").textContent="最初からやり直す";
   $("helper").textContent=modeDef().helper;
-  refreshKeyLabels();updateCombo();setRunner("move");
+  updateCombo();setRunner("move");
   loadQuestion(true);
+  focusInput();
 }
-function typeChar(raw,code=""){
+function typeChar(raw){
   if(!S.active||S.interstitial||S.finished||!S.input)return;
-  if(!raw||raw.length!==1)return;
-  const ch=(S.mode==="ja_kana"||S.mode==="ko")?raw:raw.toLowerCase();
-  if(!S.input.feed(ch)){addError(ch,code);return;}
+  if(!raw||[...raw].length!==1)return;
+  const ch=(S.mode.startsWith("ja_")||S.mode==="ko")?raw:raw.toLowerCase();
+  const snap={states:S.input.states.map(st=>({...st})),
+    typed:S.typed,keyCount:S.keyCount};
+  if(!S.input.feed(ch)){addError(ch);return;}
+  S.history.push(snap);
   S.keyCount++;S.combo++;S.maxCombo=Math.max(S.maxCombo,S.combo);
   updateCombo(S.combo%10===0);
   if(performance.now()<S.groggyUntil||$("runner").src.includes("Groggy"))
@@ -666,19 +597,13 @@ function typeChar(raw,code=""){
   renderAll();
   if(S.input.complete)completeSentence();
 }
-function addError(ch,code=""){
+function addError(ch){
   S.errors++;S.combo=0;updateCombo();
   playSe(seNg);
   S.groggyUntil=performance.now()+1600;setRunner("groggy");
-  let wrong=code;
-  if(!wrong){const phys=physicalFor(ch);wrong=phys?phys[0]:"";}
-  renderKeyboardHints(wrong);
   const shell=$("inputShell");
   shell.classList.add("flash-ng","shake");
   setTimeout(()=>shell.classList.remove("flash-ng","shake"),320);
-  const gen=S.generation;
-  setTimeout(()=>{if(gen===S.generation&&S.active&&!S.finished)
-    renderKeyboardHints();},1100);
 }
 function completeSentence(){
   S.interstitial=true;S.completedLines++;
@@ -704,7 +629,9 @@ function finishGame(endedEarly){
   const elapsedSec=Math.max(elapsedMs/1000,0.001);
   const finishedQ=Math.min(S.completedLines,S.session.length);
   S.generation++;S.active=false;S.interstitial=false;S.finished=true;
+  S.pending="";
   stopVoice();updateCombo();setRunner("idle");
+  inputEl().blur(); // hide the native keyboard so the result is reachable
   $("endBtn").hidden=true;
   $("startBtn").textContent="ゲームをスタート";
   renderAll();
@@ -753,65 +680,22 @@ function finishGame(endedEarly){
 }
 
 // ---- physical keyboard ----
-function charForPhysical(ev){
-  const code=ev.code,kind=modeDef().kind,shift=ev.shiftKey;
-  const spec=specByCode[code];
-  if(kind==="ja_kana"||kind==="kana"){
-    if(ev.key==="を"||(code==="Digit0"&&shift))return "を";
-    if(!spec||spec.wide)return code==="Space"?" ":"";
-    // reuse tap conversion with the physical shift state
-    const saved=S.shift;S.shift=shift;
-    const ch=charForTap(spec);S.shift=saved;return ch;
-  }
-  if(kind==="zhuyin"){
-    if(ev.key==="?"||ev.key==="!")return ev.key;
-    if(META.zhuyinLabels[ev.key]!==undefined||"0123456789".includes(ev.key))
-      return ev.key;
-    if(code.startsWith("Key"))return code[3].toLowerCase();
-    if(code.startsWith("Digit"))return code[5];
-    return {"Space":" ","Minus":"-","Semicolon":";", "Comma":",",
-      "Period":".","Slash":"/"}[code]||"";
-  }
-  if(kind==="korean"){
-    if(/[\u3131-\u3163\uac00-\ud7a3]/.test(ev.key))return ev.key;
-    if(code.startsWith("Key")){
-      const upper=code[3];
-      return shift&&"QWERTOP".includes(upper)?upper:upper.toLowerCase();
-    }
-    if(code==="Space")return " ";
-    return ev.key.length===1&&ev.key.charCodeAt(0)<128?ev.key:"";
-  }
-  if(kind==="russian"){
-    if(/[\u0400-\u04ff]/.test(ev.key))return ev.key.toLowerCase();
-    if(code.startsWith("Key"))return code[3].toLowerCase();
-    if(spec&&!spec.wide){
-      if(shift&&spec.shifted)return spec.shifted;
-      if(spec.normal.length===1)return spec.normal;
-    }
-    if(ev.key.length===1&&ev.key.charCodeAt(0)<128)return ev.key;
-    return code==="Space"?" ":"";
-  }
-  if(ev.key.length===1)return ev.key;
-  return code==="Space"?" ":"";
-}
+// When the input is focused, beforeinput/composition handle everything
+// (including IME input and the romaji/dubeolsik/JCUKEN/zhuyin-keystroke
+// alternatives kept in the variants). This only covers keys pressed
+// while focus is elsewhere.
 document.addEventListener("keydown",ev=>{
-  if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
-  if(ev.key==="Backspace"||ev.key==="Tab"){ev.preventDefault();return;}
-  if(ev.key==="Shift"){
-    if(!S.shift){S.shift=true;refreshKeyLabels();renderKeyboardHints();}
-    return;
+  if(ev.ctrlKey||ev.metaKey||ev.altKey||ev.isComposing)return;
+  const target=ev.target;
+  const inField=target===inputEl()||target.tagName==="SELECT"
+    ||target.tagName==="TEXTAREA";
+  if(ev.key==="Enter"&&!S.active&&!inField){startGame();return;}
+  if(inField)return;
+  if(!S.active)return;
+  if(ev.key==="Backspace"){ev.preventDefault();undoChar();syncInputValue();return;}
+  if([...ev.key].length===1){
+    ev.preventDefault();focusInput();feedString(ev.key);syncInputValue();
   }
-  if(!S.active){
-    if(ev.key==="Enter")startGame();
-    return;
-  }
-  ev.preventDefault();
-  if(specByCode[ev.code])flashKey(ev.code,true);
-  const ch=charForPhysical(ev);
-  if(ch)for(const single of ch)typeChar(single,ev.code);
-});
-document.addEventListener("keyup",ev=>{
-  if(ev.key==="Shift"){S.shift=false;refreshKeyLabels();renderKeyboardHints();}
 });
 
 // ---- controls / init ----
@@ -831,21 +715,21 @@ function initControls(){
   modeSel.innerHTML=MODES.map(m=>`<option value="${m.id}">${m.label}</option>`).join("");
   modeSel.value=S.mode;
   modeSel.addEventListener("change",()=>{
-    S.mode=modeSel.value;S.shift=false;
+    S.mode=modeSel.value;
     S.active=false;S.finished=false;S.session=[];S.qIndex=0;
-    S.completedLines=0;S.combo=0;stopVoice();setRunner("idle");
+    S.completedLines=0;S.combo=0;S.pending="";stopVoice();setRunner("idle");
     $("endBtn").hidden=true;$("startBtn").textContent="ゲームをスタート";
     $("helper").textContent=modeDef().helper;
-    refreshVoiceOptions();refreshKeyLabels();
+    refreshVoiceOptions();
     // preview first phrase of the mode
-    S.session=[DATA.phrases[0]];S.units=curData().u;
-    S.input=new InputState(S.units);S.typed="";
-    renderAll();updateCombo();
+    S.session=[DATA.phrases[0]];
+    loadQuestion(false);updateCombo();
   });
   $("voiceSel").addEventListener("change",()=>{
     try{localStorage.setItem("kanaTypingVoice:"+S.mode,voiceSource());}catch(e){}
     stopVoice();
     if(S.active&&!S.interstitial)speakPrompt();
+    if(S.active)focusInput();
   });
   const rateSel=$("rateSel");
   rateSel.innerHTML=[["0.5","0.5倍"],["0.75","0.75倍"],["1","1倍（標準）"],
@@ -858,6 +742,7 @@ function initControls(){
     try{localStorage.setItem("kanaTypingRate",rateSel.value);}catch(e){}
     stopVoice();
     if(S.active&&!S.interstitial)speakPrompt();
+    if(S.active)focusInput();
   });
   $("startBtn").addEventListener("click",startGame);
   $("endBtn").addEventListener("click",()=>finishGame(true));
@@ -873,16 +758,15 @@ function initControls(){
 async function init(){
   try{
     const res=await fetch("data/game.json");
-    DATA=await res.json();META=DATA.meta;
+    DATA=await res.json();
   }catch(e){
     $("sentence").textContent="例文データを読み込めませんでした";
     return;
   }
-  buildKeyboard();initControls();
+  initControls();initNativeInput();
   $("helper").textContent=modeDef().helper;
-  S.session=[DATA.phrases[0]];S.units=curData().u;
-  S.input=new InputState(S.units);
-  renderAll();
+  S.session=[DATA.phrases[0]];
+  loadQuestion(false);
   if("serviceWorker" in navigator)
     navigator.serviceWorker.register("sw.js").catch(()=>{});
 }

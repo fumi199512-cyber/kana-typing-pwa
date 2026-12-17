@@ -1,4 +1,4 @@
-const CACHE = "kana-typing-v1";
+const CACHE = "kana-typing-v2";
 const ASSETS = [
   ".", "index.html", "manifest.webmanifest", "data/game.json",
   "assets/backgrounds/default.jpg",
