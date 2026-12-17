@@ -229,7 +229,7 @@ body.kb-open #resultChar{width:100px;height:100px}
     <button class="btn" id="endBtn" hidden>途中終了して結果を見る</button>
     <button class="btn primary" id="startBtn">ゲームをスタート</button>
   </div>
-  <div id="helper">○・～ などは改行（Enter/Return）キーで送ります（スペースでも可）。</div>
+  <div id="helper">○・～ などは改行（Enter/Return）キーで送ります（そのまま打っても、スペースでも可）。</div>
   <div id="spacer"></div>
   <div id="controls">
     <div class="ctl"><label for="modeSel">言語・モード</label>
@@ -257,25 +257,25 @@ body.kb-open #resultChar{width:100px;height:100px}
 const MODES=[
  {id:"ja_romaji",label:"日本語・フリック入力",lang:"ja",langName:"日本語",
   placeholder:"タップしてフリック入力",
-  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。「。」は入力不要です。○・～は改行キーで送ります。全10問です。"},
+  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。「。」は入力不要です。○・～は改行キーで送ります（〜をそのまま打っても可）。全10問です。"},
  {id:"ja_kana",label:"日本語・かなフリック入力",lang:"ja",langName:"日本語",
   placeholder:"タップしてフリック入力",
-  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。「。」は入力不要です。○・～は改行キーで送ります。全10問です。"},
+  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。「。」は入力不要です。○・～は改行キーで送ります（〜をそのまま打っても可）。全10問です。"},
  {id:"en",label:"英語",lang:"en",langName:"英語",
   placeholder:"タップしてqwerty入力",
-  helper:"英語キーボード（qwerty）で英文をそのまま入力してください。○は改行キーで送ります。全10問です。"},
+  helper:"英語キーボード（qwerty）で英文をそのまま入力してください。○は改行キーで送ります（○をそのまま打っても可）。全10問です。"},
  {id:"zh_pinyin",label:"中国語（簡体字）・拼音入力",lang:"zh-CN",langName:"中国語（簡体）",
   placeholder:"タップして拼音入力",
-  helper:"拼音キーボード（qwerty）でピンインを入力してください（声調数字と「。」は不要です）。〇は改行キーで送ります。全10問です。"},
+  helper:"拼音キーボード（qwerty）でピンインを入力してください（声調数字と「。」は不要です）。〇は改行キーで送ります（〇をそのまま打っても可）。全10問です。"},
  {id:"zh_zhuyin",label:"中国語（繁体字）・注音入力",lang:"zh-TW",langName:"中国語（繁体）",
   placeholder:"タップして注音入力",
-  helper:"注音キーボードで注音を入力してください（漢字で確定しても可。「。」は入力不要です）。〇は改行キーで送ります。全10問です。"},
+  helper:"注音キーボードで注音を入力してください（漢字で確定しても可。「。」は入力不要です）。〇は改行キーで送ります（〇をそのまま打っても可）。全10問です。"},
  {id:"ko",label:"韓国語",lang:"ko",langName:"韓国語",
   placeholder:"탭하여 한글 입력",
-  helper:"2벌식 키보드로 한글을 입력하세요. ○・～は改行キーで送ります。全10問です。"},
+  helper:"2벌식 키보드로 한글을 입력하세요. ○・～は改行キーで送ります（〜をそのまま打っても可）。全10問です。"},
  {id:"ru",label:"ロシア語",lang:"ru",langName:"ロシア語",
   placeholder:"タップしてロシア語入力",
-  helper:"ロシア語キーボードで入力してください（ё は е でも可）。○は改行キーで送ります。全10問です。"},
+  helper:"ロシア語キーボードで入力してください（ё は е でも可）。○は改行キーで送ります（○をそのまま打っても可）。全10問です。"},
 ];
 const POS_COLORS={s:"#c9a7eb",v:"#f4a6b0",n:"#9ec5e8",a:"#a9dcb2",c:"#f2e2a0"};
 const POS_LABELS={s:"主語",v:"動詞",n:"名詞",a:"形容詞",c:"接続詞"};
@@ -644,11 +644,18 @@ function transformUnits(d){
   // selection (Japanese flick) or otherwise unreliable here, which
   // left players stuck at ○○. The first variant is therefore "\n"
   // (also what the reading row / hint bubble show as ⏎); space stays
-  // accepted as a fallback where it does work.
+  // accepted as a fallback where it does work. Typing the placeholder
+  // character itself must also advance: the prompt shows ～, so the
+  // natural move is the flick symbol key -- which produces the wave
+  // dash 〜 (U+301C), not the data's fullwidth tilde ～ (U+FF5E) --
+  // and that used to count as a mistake and leave players stuck at
+  // ～ sentences. Accept every look-alike (○〇～〜~) for any
+  // placeholder unit, in every mode.
   units=units.map(([text,variants],i)=>{
     if(!PLACEHOLDER_TEXTS.has(text))return [text,variants];
     if(reading[i])reading[i][1]="⏎";
-    return [text,["\n"," ",...variants.filter(v=>v!=="\n"&&v!==" ")]];
+    return [text,[...new Set(["\n"," ","○","〇","～","〜","~",
+      ...variants])]];
   });
   // Fullwidth/halfwidth punctuation aliases. For zh modes the unit
   // text itself (，？！) is what the native keyboard produces, so put
@@ -718,7 +725,10 @@ function koTokens(text){
     }else if(code>=0x3131&&code<=0x3163){
       for(const j of (KO_DECOMP[ch]||ch))toks.push({j,compat:true});
     }else{
-      let j=KO_PUNCT[ch]||ch;
+      // A typed placeholder character (○〇～〜~) is the placeholder
+      // send, same as the return key: normalize it to the "\n" token
+      // the expected stream carries (see transformUnits).
+      let j="○〇～〜~".includes(ch)?"\n":(KO_PUNCT[ch]||ch);
       const c=j.codePointAt(0);
       if((c>=0xff10&&c<=0xff19)||(c>=0xff21&&c<=0xff3a)
         ||(c>=0xff41&&c<=0xff5a))j=String.fromCharCode(c-0xfee0);
