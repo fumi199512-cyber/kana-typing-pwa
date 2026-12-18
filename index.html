@@ -109,6 +109,11 @@ body{
   font:inherit; font-size:20px; letter-spacing:2px; caret-color:#79d79a}
 .nativeInput::placeholder{color:rgba(217,245,222,.45); font-size:15px;
   letter-spacing:0}
+/* Modes that need no conversion (English / pinyin letters): ask
+   desktop IMEs to stay off. Only applied to Latin-letter fields --
+   on some Android IMEs ime-mode:disabled forces the Latin submode,
+   which would break zhuyin/Russian, so those fields do not get it. */
+.nativeInput.noIme{ime-mode:disabled}
 #spacer{flex:1 1 auto; min-height:0}
 #inputShell.flash-ok{border-color:#8bc49a}
 #inputShell.flash-ng{border-color:#e88}
@@ -279,15 +284,23 @@ body.kb-open #resultChar{width:100px;height:100px}
 const MODES=[
  {id:"ja_romaji",label:"日本語・フリック入力",lang:"ja",langName:"日本語",
   placeholder:"タップしてフリック入力"},
- {id:"en",label:"英語",lang:"en",langName:"英語",
+ {id:"en",label:"英語",lang:"en",langName:"英語",noConvert:true,
   placeholder:"タップしてqwerty入力"},
+ // Pinyin is typed as plain Latin letters and needs no conversion,
+ // so its field asks for an English (non-converting) keyboard
+ // (keyboardLang) while lang stays zh-CN for the voice/document.
+ // With a Chinese IME keyboard the composition also held the last
+ // typed letter back from judging, leaving the next-key guide one
+ // key behind the player's fingers.
  {id:"zh_pinyin",label:"中国語（簡体字）・拼音入力",lang:"zh-CN",langName:"中国語（簡体）",
-  placeholder:"タップして拼音入力"},
+  keyboardLang:"en",noConvert:true,
+  placeholder:"タップして拼音入力（英字）"},
  {id:"zh_zhuyin",label:"中国語（繁体字）・注音入力",lang:"zh-TW",langName:"中国語（繁体）",
+  noConvert:true,
   placeholder:"タップして注音入力"},
  {id:"ko",label:"韓国語",lang:"ko",langName:"韓国語",
   placeholder:"탭하여 한글 입력"},
- {id:"ru",label:"ロシア語",lang:"ru",langName:"ロシア語",
+ {id:"ru",label:"ロシア語",lang:"ru",langName:"ロシア語",noConvert:true,
   placeholder:"タップしてロシア語入力"},
 ];
 // The two Japanese modes (ja_romaji / ja_kana) were identical on a
@@ -1007,12 +1020,26 @@ function ensureInputs(){
     if(inputEls[def.id])continue;
     const el=document.createElement("input");
     el.id="nativeInput-"+def.id;
-    el.className="nativeInput";
+    el.className="nativeInput"+(def.keyboardLang?" noIme":"");
     el.type="text";
     el.name="typing-"+def.id;
-    el.lang=def.lang;
+    el.lang=def.keyboardLang||def.lang;
     el.setAttribute("inputmode","text");
     el.autocomplete="off";el.autocapitalize="none";el.autocorrect="off";
+    el.setAttribute("autocomplete","off");
+    el.setAttribute("autocapitalize","none");
+    el.setAttribute("autocorrect","off");
+    if(def.noConvert){
+      // English / pinyin / zhuyin / Russian need no conversion:
+      // turn off every suggestion/correction hint the platform
+      // offers. This cannot stop an IME the user deliberately
+      // switches to (composition events are not cancellable, and
+      // cancelling insertCompositionText would break zhuyin symbol
+      // entry entirely), so candidate commits are still accepted
+      // as a fallback in finishComposition.
+      el.setAttribute("writingsuggestions","false");
+      el.dataset.noConvert="1";
+    }
     el.spellcheck=false;el.enterkeyhint="enter";
     el.setAttribute("aria-label","入力欄（"+def.langName+"）");
     el.placeholder=def.placeholder;
@@ -1030,7 +1057,8 @@ function updateInputAttrs(){
   for(const m of MODES){
     const el=inputEls[m.id];
     el.hidden=m.id!==S.mode;
-    if(m.id===S.mode){el.lang=def.lang;el.placeholder=def.placeholder;}
+    if(m.id===S.mode){el.lang=def.keyboardLang||def.lang;
+      el.placeholder=def.placeholder;}
   }
 }
 function syncInputValue(){
@@ -1095,8 +1123,17 @@ function compositionSegment(el,ev){
 function feedStablePrefix(segment){
   S.compSegment=segment;
   const chars=[...segment];
-  if(chars.length<2)return; // last char may still change
-  const stable=chars.slice(0,-1).join("");
+  // Pinyin/zhuyin composition characters are exact keystrokes
+  // (letters / zhuyin symbols do not mutate like a flick kana or a
+  // hangul syllable), so feed the whole segment immediately.
+  // Holding the last character back -- right for Japanese -- left
+  // judging, the reading row and the next-key guide one key behind
+  // what the player had actually pressed in pinyin mode (typing
+  // "nihao" had only fed "niha", so the guide still pointed at
+  // "o"). Candidate commits still roll back in finishComposition.
+  const exact=S.mode==="zh_pinyin"||S.mode==="zh_zhuyin";
+  if(!exact&&chars.length<2)return; // last char may still change
+  const stable=exact?segment:chars.slice(0,-1).join("");
   if(stable===S.compFed)return;
   if(stable.startsWith(S.compFed)){
     const fresh=stable.slice(S.compFed.length);
@@ -1265,6 +1302,13 @@ function attachInputHandlers(el){
       ev.preventDefault();
       pressEnter(el,false,"beforeinput");
       return;
+    }
+    if(type==="insertReplacementText"&&modeDef().noConvert){
+      // Autocorrect/predictive replacement in a no-conversion mode:
+      // refuse it so the typed letters stand as pressed. (Candidate
+      // commits during composition arrive as compositionend, not
+      // this, and stay accepted as a fallback.)
+      ev.preventDefault();return;
     }
     if(S.composing||ev.isComposing
       ||type==="insertCompositionText"||type==="deleteCompositionText")
