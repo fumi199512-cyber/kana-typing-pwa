@@ -122,8 +122,19 @@ button{font-family:inherit; cursor:pointer}
   background:rgba(20,26,22,.72)}
 .btn.primary{background:rgba(200,40,40,.45)}
 .btn:disabled{opacity:.45}
-#helper{flex:none; text-align:center; font-size:11px;
-  color:rgba(220,232,222,.75)}
+/* Small on-screen keyboard view (display only, revived at a small
+   size; input itself stays on the native keyboard). pointer-events
+   none so it can never steal focus from the native keyboard. */
+#keyboardView{flex:none; width:min(680px,100%); margin:0 auto;
+  display:flex; flex-direction:column; gap:2px; pointer-events:none}
+.kbRow{display:flex; gap:2px; justify-content:center}
+.kbKey{flex:1 1 0; min-width:0; height:21px; display:flex;
+  align-items:center; justify-content:center;
+  background:rgba(13,17,14,.55); border:1px solid rgba(220,232,222,.28);
+  border-radius:4px; font-size:11px; font-weight:700; line-height:1;
+  color:rgba(238,244,238,.88)}
+.kbKey.next{background:#965123; border-color:#ffd09b; color:#fff;
+  box-shadow:0 0 0 1px #ffd09b,0 2px 6px rgba(0,0,0,.45)}
 /* bottom controls */
 #controls{flex:none; display:flex; gap:8px; justify-content:center;
   align-items:flex-end; flex-wrap:nowrap; width:100%}
@@ -199,7 +210,9 @@ body.kb-open #inputShell{height:40px}
 body.kb-open .nativeInput{font-size:17px}
 body.kb-open .nativeInput::placeholder{font-size:14px}
 body.kb-open .btn{min-height:34px;font-size:13px;padding:0 14px}
-body.kb-open #helper{font-size:10px}
+body.kb-open #keyboardView{gap:1px;width:min(620px,100%)}
+body.kb-open .kbRow{gap:1px}
+body.kb-open .kbKey{height:14px;font-size:9px;border-radius:3px}
 body.kb-open #spacer{flex:0 0 2px}
 body.kb-open .ctl label{display:none}
 body.kb-open .ctl select{height:30px;font-size:12px}
@@ -229,7 +242,7 @@ body.kb-open #resultChar{width:100px;height:100px}
     <button class="btn" id="endBtn" hidden>途中終了して結果を見る</button>
     <button class="btn primary" id="startBtn">ゲームをスタート</button>
   </div>
-  <div id="helper">○・～ などは改行（Enter/Return）キーで送ります（そのまま打っても、スペースでも可）。</div>
+  <div id="keyboardView" aria-hidden="true"></div>
   <div id="spacer"></div>
   <div id="controls">
     <div class="ctl"><label for="modeSel">言語・モード</label>
@@ -256,23 +269,17 @@ body.kb-open #resultChar{width:100px;height:100px}
 "use strict";
 const MODES=[
  {id:"ja_romaji",label:"日本語・フリック入力",lang:"ja",langName:"日本語",
-  placeholder:"タップしてフリック入力",
-  helper:"日本語フリック（かな）で読みを入力し、かなのまま確定してください。「。」は入力不要です。○・～は改行キーで送ります（〜をそのまま打っても可）。全10問です。"},
+  placeholder:"タップしてフリック入力"},
  {id:"en",label:"英語",lang:"en",langName:"英語",
-  placeholder:"タップしてqwerty入力",
-  helper:"英語キーボード（qwerty）で英文をそのまま入力してください。○は改行キーで送ります（○をそのまま打っても可）。全10問です。"},
+  placeholder:"タップしてqwerty入力"},
  {id:"zh_pinyin",label:"中国語（簡体字）・拼音入力",lang:"zh-CN",langName:"中国語（簡体）",
-  placeholder:"タップして拼音入力",
-  helper:"拼音キーボード（qwerty）でピンインを入力してください（声調数字と「。」は不要です。漢字で確定しても可）。〇は改行キーで送ります（〇をそのまま打っても可）。全10問です。"},
+  placeholder:"タップして拼音入力"},
  {id:"zh_zhuyin",label:"中国語（繁体字）・注音入力",lang:"zh-TW",langName:"中国語（繁体）",
-  placeholder:"タップして注音入力",
-  helper:"注音キーボードで注音を入力してください（漢字で確定しても可。「。」は入力不要です）。〇は改行キーで送ります（〇をそのまま打っても可）。全10問です。"},
+  placeholder:"タップして注音入力"},
  {id:"ko",label:"韓国語",lang:"ko",langName:"韓国語",
-  placeholder:"탭하여 한글 입력",
-  helper:"2벌식 키보드로 한글을 입력하세요. ○・～は改行キーで送ります（〜をそのまま打っても可）。全10問です。"},
+  placeholder:"탭하여 한글 입력"},
  {id:"ru",label:"ロシア語",lang:"ru",langName:"ロシア語",
-  placeholder:"タップしてロシア語入力",
-  helper:"ロシア語キーボードで入力してください（ё は е でも可）。○は改行キーで送ります（○をそのまま打っても可）。全10問です。"},
+  placeholder:"タップしてロシア語入力"},
 ];
 // The two Japanese modes (ja_romaji / ja_kana) were identical on a
 // phone -- both are flick kana input -- so they are merged into the
@@ -597,7 +604,7 @@ const FULLWIDTH_PUNCT={"?":"？","!":"！",",":"，"};
 const PLACEHOLDER_TEXTS=new Set(["○","〇","～"]);
 // Japanese data omits ○〇～ from the reading units entirely (the
 // prompt shows 私の名前は〇〇です。 but the reading is わたしのなまえはです。),
-// so there was nothing to "send" and the helper's space instruction
+// so there was nothing to "send" and pressing space/return
 // did nothing. Re-insert each placeholder run as its own unit (sent
 // with the return key, below) at the position it occupies in the
 // prompt: at the start, at the end, or -- the one mid-sentence case,
@@ -1138,8 +1145,8 @@ function finishComposition(el,ev){
     // composition start and feed the hanzi instead (accepted as a
     // variant in both zh modes), so committing the candidate is not
     // a double miss. Same for a hanzi + trailing composition mix.
-    // (zhuyin had the same trap as pinyin: the helper says hanzi
-    // confirmation is OK, but the already-fed zhuyin prefix stayed
+    // (zhuyin had the same trap as pinyin: hanzi confirmation is
+    // accepted, but the already-fed zhuyin prefix stayed
     // and the hanzi then missed on top of it.)
     while(S.history.length>S.compHistoryLen)undoChar();
     feedString(segment);
@@ -1420,8 +1427,144 @@ function updateCombo(pop=false){
 }
 function renderAll(){
   renderSentence();renderReading();renderInput();renderProgress();
+  renderKeyboard();
 }
 
+
+// ---- small on-screen keyboard view (display only) ----
+// The old tap-input on-screen keyboard was removed when input moved
+// to the native keyboard; this revives just the *display*, small,
+// under the start button (in place of the old small helper text), with
+// the next key to press highlighted -- the same character the
+// mistake bubble shows. It is pointer-events:none and never takes
+// focus, so the native keyboard is unaffected. Layout per mode:
+// ja = JIS kana, en/zh_pinyin = qwerty, zh_zhuyin = Dachen,
+// ko = dubeolsik, ru = JCUKEN. Each key's match string lists the
+// next-characters that light it (label char, physical-key letter,
+// punctuation forms). Placeholder (○〇～) lights the return key,
+// a word space lights the space bar.
+const KB_K=(label,match,w=1)=>({label,match:match??label,w});
+const KB_BOTTOM=[KB_K("␣"," ",5),KB_K("⏎","\n",2)];
+const KB_QWERTY=[
+  [..."1234567890"].map((c,i)=>KB_K(c,c+"!@#$%^&*()"[i]+(c==="1"?"！":"")))
+    .concat([KB_K("-","-_－"),KB_K("=","=+")]),
+  [..."qwertyuiop"].map(c=>KB_K(c)),
+  [..."asdfghjkl"].map(c=>KB_K(c)).concat([KB_K(";",";"),KB_K("'","'’")]),
+  [..."zxcvbnm"].map(c=>KB_K(c))
+    .concat([KB_K(",","，、,"),KB_K(".",".．"),KB_K("/","/?？")]),
+  KB_BOTTOM];
+const KB_LAYOUTS={
+  ja_romaji:[
+    [KB_K("ぬ","ぬ1!！"),KB_K("ふ","ふ2"),KB_K("あ","あ3"),KB_K("う","う4"),
+     KB_K("え","え5"),KB_K("お","お6"),KB_K("や","や7"),KB_K("ゆ","ゆ8"),
+     KB_K("よ","よ9"),KB_K("わ","わ0を"),KB_K("ほ","ほ-"),KB_K("へ","へ^"),
+     KB_K("ー","ー¥")],
+    [KB_K("た","たq"),KB_K("て","てw"),KB_K("い","いe"),KB_K("す","すr"),
+     KB_K("か","かt"),KB_K("ん","んy"),KB_K("な","なu"),KB_K("に","にi"),
+     KB_K("ら","らo"),KB_K("せ","せp"),KB_K("゛","゛@"),KB_K("゜","゜[")],
+    [KB_K("ち","ちa"),KB_K("と","とs"),KB_K("し","しd"),KB_K("は","はf"),
+     KB_K("き","きg"),KB_K("く","くh"),KB_K("ま","まj"),KB_K("の","のk"),
+     KB_K("り","りl"),KB_K("れ","れ;"),KB_K("け","け:"),KB_K("む","む]")],
+    [KB_K("つ","つz"),KB_K("さ","さx"),KB_K("そ","そc"),KB_K("ひ","ひv"),
+     KB_K("こ","こb"),KB_K("み","みn"),KB_K("も","もm"),KB_K("ね","ね,、"),
+     KB_K("る","る.。"),KB_K("め","め/?？"),KB_K("ろ","ろ\\")],
+    KB_BOTTOM],
+  en:KB_QWERTY,
+  zh_pinyin:KB_QWERTY,
+  zh_zhuyin:[
+    [KB_K("ㄅ","ㄅ1!！"),KB_K("ㄉ","ㄉ2"),KB_K("ˇ","ˇ3"),KB_K("ˋ","ˋ4"),
+     KB_K("ㄓ","ㄓ5"),KB_K("ˊ","ˊ6"),KB_K("˙","˙7"),KB_K("ㄚ","ㄚ8"),
+     KB_K("ㄞ","ㄞ9"),KB_K("ㄢ","ㄢ0"),KB_K("ㄦ","ㄦ-－")],
+    [KB_K("ㄆ","ㄆq"),KB_K("ㄊ","ㄊw"),KB_K("ㄍ","ㄍe"),KB_K("ㄐ","ㄐr"),
+     KB_K("ㄔ","ㄔt"),KB_K("ㄗ","ㄗy"),KB_K("ㄧ","ㄧu"),KB_K("ㄛ","ㄛi"),
+     KB_K("ㄟ","ㄟo"),KB_K("ㄣ","ㄣp")],
+    [KB_K("ㄇ","ㄇa"),KB_K("ㄋ","ㄋs"),KB_K("ㄎ","ㄎd"),KB_K("ㄑ","ㄑf"),
+     KB_K("ㄕ","ㄕg"),KB_K("ㄘ","ㄘh"),KB_K("ㄨ","ㄨj"),KB_K("ㄜ","ㄜk"),
+     KB_K("ㄠ","ㄠl"),KB_K("ㄤ","ㄤ;")],
+    [KB_K("ㄈ","ㄈz"),KB_K("ㄌ","ㄌx"),KB_K("ㄏ","ㄏc"),KB_K("ㄒ","ㄒv"),
+     KB_K("ㄖ","ㄖb"),KB_K("ㄙ","ㄙn"),KB_K("ㄩ","ㄩm"),KB_K("ㄝ","ㄝ,，、"),
+     KB_K("ㄡ","ㄡ.。"),KB_K("ㄥ","ㄥ/?？")],
+    [KB_K("␣"," ˉ",5),KB_K("⏎","\n",2)]],
+  ko:[
+    [..."1234567890"].map((c,i)=>KB_K(c,c+"!@#$%^&*()"[i]))
+      .concat([KB_K("-","-_－")]),
+    [KB_K("ㅂ","ㅂq"),KB_K("ㅈ","ㅈw"),KB_K("ㄷ","ㄷe"),KB_K("ㄱ","ㄱr"),
+     KB_K("ㅅ","ㅅt"),KB_K("ㅛ","ㅛy"),KB_K("ㅕ","ㅕu"),KB_K("ㅑ","ㅑi"),
+     KB_K("ㅐ","ㅐo"),KB_K("ㅔ","ㅔp")],
+    [KB_K("ㅁ","ㅁa"),KB_K("ㄴ","ㄴs"),KB_K("ㅇ","ㅇd"),KB_K("ㄹ","ㄹf"),
+     KB_K("ㅎ","ㅎg"),KB_K("ㅗ","ㅗh"),KB_K("ㅓ","ㅓj"),KB_K("ㅏ","ㅏk"),
+     KB_K("ㅣ","ㅣl")],
+    [KB_K("ㅋ","ㅋz"),KB_K("ㅌ","ㅌx"),KB_K("ㅊ","ㅊc"),KB_K("ㅍ","ㅍv"),
+     KB_K("ㅠ","ㅠb"),KB_K("ㅜ","ㅜn"),KB_K("ㅡ","ㅡm"),KB_K(",","，、,"),
+     KB_K(".",".．"),KB_K("/","/?？")],
+    KB_BOTTOM],
+  ru:[
+    [KB_K("1","1!！"),KB_K("2","2"),KB_K("3","3"),KB_K("4","4"),
+     KB_K("5","5"),KB_K("6","6"),KB_K("7","7?？"),KB_K("8","8"),
+     KB_K("9","9"),KB_K("0","0"),KB_K("-","-－")],
+    [KB_K("й","йq"),KB_K("ц","цw"),KB_K("у","уe"),KB_K("к","кr"),
+     KB_K("е","еёt"),KB_K("н","нy"),KB_K("г","гu"),KB_K("ш","шi"),
+     KB_K("щ","щo"),KB_K("з","зp"),KB_K("х","х["),KB_K("ъ","ъ]")],
+    [KB_K("ф","фa"),KB_K("ы","ыs"),KB_K("в","вd"),KB_K("а","аf"),
+     KB_K("п","пg"),KB_K("р","рh"),KB_K("о","оj"),KB_K("л","лk"),
+     KB_K("д","дl"),KB_K("ж","ж;"),KB_K("э","э'")],
+    [KB_K("я","яz"),KB_K("ч","чx"),KB_K("с","сc"),KB_K("м","мv"),
+     KB_K("и","иb"),KB_K("т","тn"),KB_K("ь","ьm"),KB_K("б","б"),
+     KB_K("ю","ю"),KB_K(".",".,，")],
+    KB_BOTTOM],
+};
+// Next characters with no key of their own light their base key:
+// ja dakuten/handakuten/small kana -> the unvoiced/full-size key,
+// ko shifted jamo (ㄲㄸㅃㅆㅉㅒㅖ) -> the unshifted key, pinyin ü -> u,
+// zhuyin tone-mark spellings -> the tone keys.
+const KB_BASE={
+  ja_romaji:Object.fromEntries(
+    [..."がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽぁぃぅぇぉっゃゅょゎ"]
+    .map((c,i)=>[c,"かきくけこさしすせそたちつてとはひふへほはひふへほあいうえおつやゆよわ"[i]])),
+  ko:Object.fromEntries([... "ㄲㄸㅃㅆㅉㅒㅖ"]
+    .map((c,i)=>[c,"ㄱㄷㅂㅅㅈㅐㅔ"[i]])),
+  zh_pinyin:{"ü":"u"},
+  zh_zhuyin:{"´":"ˊ","`":"ˋ","·":"˙"},
+};
+function nextKeyboardChar(){
+  if(S.finished||S.interstitial)return "";
+  if(S.mode==="ko"){
+    // The jamo stream drops syllable-initial ㅇ, but the key to
+    // press at a syllable boundary is still ㅇ (아 starts with ㅇ,
+    // not ㅏ), so light ㅇ there instead of the vowel.
+    const idx=S.koUnitEnds.findIndex(end=>end>S.koMatched);
+    if(idx>=0&&(idx===0?S.koMatched===0
+        :S.koMatched===S.koUnitEnds[idx-1])){
+      const text=S.units[idx]&&S.units[idx][0];
+      const code=text&&text.length===1?text.codePointAt(0):0;
+      if(code>=0xac00&&code<0xac00+11172
+        &&KO_INITIAL[Math.floor((code-0xac00)/588)]==="ㅇ")return "ㅇ";
+    }
+  }
+  let ch=nextKeyChar();
+  if(ch==="⏎")ch="\n";
+  else if(ch==="␣")ch=" ";
+  ch=ch.toLowerCase();
+  const base=KB_BASE[S.mode];
+  if(base&&base[ch])ch=base[ch];
+  return ch;
+}
+let kbRenderedMode="";
+function renderKeyboard(){
+  const el=$("keyboardView");
+  if(!el)return;
+  if(kbRenderedMode!==S.mode){
+    kbRenderedMode=S.mode;
+    el.innerHTML=(KB_LAYOUTS[S.mode]||[]).map(row=>
+      '<div class="kbRow">'+row.map(k=>
+        `<div class="kbKey" data-match="${esc(k.match)}"`
+        +` style="flex-grow:${k.w}">${esc(k.label)}</div>`).join("")
+      +"</div>").join("");
+  }
+  const ch=nextKeyboardChar();
+  el.querySelectorAll(".kbKey").forEach(k=>
+    k.classList.toggle("next",!!ch&&k.dataset.match.includes(ch)));
+}
 
 // ---- next-key hint bubble (shown under Butter on a mistake) ----
 let keyBubbleTimer=0;
@@ -1437,7 +1580,19 @@ function nextKeyChar(){
   const partial=S.input.partial(index);
   const variant=S.units[index][1].find(v=>v.startsWith(partial))
     ||S.units[index][1][0]||"";
-  const ch=variant[partial.length]||"";
+  let ch=variant[partial.length]||"";
+  if(!ch){
+    // A shorter variant already completed this unit while a longer
+    // one is still open (zhuyin first tone: ㄔㄨ done, ㄔㄨˉ open):
+    // the next key is the next unit's first character, not the
+    // optional first-tone space.
+    const done=S.input.states.filter(st=>st.index>index)
+      .map(st=>st.index);
+    if(done.length){
+      const next=Math.min(...done);
+      if(next<S.units.length)ch=(S.units[next][1][0]||"")[0]||"";
+    }
+  }
   return ch==="\n"?"⏎":ch===" "?"\u2423":ch;
 }
 function showKeyBubble(){
@@ -1495,7 +1650,6 @@ function startGame(){
   S.active=true;S.finished=false;S.startedAt=performance.now();
   $("endBtn").hidden=false;
   $("startBtn").textContent="最初からやり直す";
-  $("helper").textContent=modeDef().helper;
   updateCombo();setRunner("move");
   loadQuestion(true);
   focusInput();
@@ -1528,8 +1682,8 @@ function typeChar(raw){
     if(c>=0x30a1&&c<=0x30f6)norm=String.fromCharCode(c-0x60);
   }
   // Pinyin: the reading row shows tone marks (nǐ), so a long-press
-  // tone-marked vowel must mean its plain letter, the same input the
-  // helper asks for. ǖǘǚǜ fold to ü (already an accepted variant).
+  // tone-marked vowel must mean its plain letter. ǖǘǚǜ fold to ü
+  // (already an accepted variant).
   if(S.mode==="zh_pinyin"){
     const tone={"ā":"a","á":"a","ǎ":"a","à":"a","ē":"e","é":"e","ě":"e",
       "è":"e","ī":"i","í":"i","ǐ":"i","ì":"i","ō":"o","ó":"o","ǒ":"o",
@@ -1755,8 +1909,7 @@ function initControls(){
     $("resultOverlay").classList.remove("show");
     stopVoice();setRunner("idle");hideKeyBubble();
     $("endBtn").hidden=true;$("startBtn").textContent="ゲームをスタート";
-    $("helper").textContent=modeDef().helper;
-    refreshVoiceOptions();
+      refreshVoiceOptions();
     // preview first phrase of the mode
     S.session=[DATA.phrases[0]];
     loadQuestion(false);updateCombo();
@@ -1810,7 +1963,6 @@ async function init(){
   window.addEventListener("pageshow",()=>ensureAudioCtx(false));
   if(window.speechSynthesis)speechSynthesis.getVoices(); // warm voice list
   preloadSeData();
-  $("helper").textContent=modeDef().helper;
   S.session=[DATA.phrases[0]];
   loadQuestion(false);
   if("serviceWorker" in navigator)
