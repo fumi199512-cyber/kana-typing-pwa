@@ -266,7 +266,7 @@ const MODES=[
   helper:"英語キーボード（qwerty）で英文をそのまま入力してください。○は改行キーで送ります（○をそのまま打っても可）。全10問です。"},
  {id:"zh_pinyin",label:"中国語（簡体字）・拼音入力",lang:"zh-CN",langName:"中国語（簡体）",
   placeholder:"タップして拼音入力",
-  helper:"拼音キーボード（qwerty）でピンインを入力してください（声調数字と「。」は不要です）。〇は改行キーで送ります（〇をそのまま打っても可）。全10問です。"},
+  helper:"拼音キーボード（qwerty）でピンインを入力してください（声調数字と「。」は不要です。漢字で確定しても可）。〇は改行キーで送ります（〇をそのまま打っても可）。全10問です。"},
  {id:"zh_zhuyin",label:"中国語（繁体字）・注音入力",lang:"zh-TW",langName:"中国語（繁体）",
   placeholder:"タップして注音入力",
   helper:"注音キーボードで注音を入力してください（漢字で確定しても可。「。」は入力不要です）。〇は改行キーで送ります（〇をそのまま打っても可）。全10問です。"},
@@ -322,7 +322,7 @@ const S={
   errors:0,combo:0,maxCombo:0,keyCount:0,completedChars:0,completedLines:0,
   startedAt:0,groggyUntil:0,generation:0,comboTimer:0,
   reading:[],sentenceMap:null,history:[],composing:false,pending:"",lastInputValue:"",
-  compBase:"",compRawBase:"",compSegment:"",compFed:"",compGen:"",
+  compBase:"",compRawBase:"",compSegment:"",compFed:"",compGen:"",compHistoryLen:0,
   enterAfterComposition:false,enterTimer:0,suppressCompositionEnd:false,
   lastEnterKeydownAt:0,lastEnterBeforeInputAt:0,
   koRaw:"",koExpected:[],koUnitEnds:[],koInputJamo:[],koMatched:0,
@@ -588,7 +588,9 @@ function transformUnits(d){
       // that actually produces ü (long-press u) must work too.
       const extra=vs.filter(v=>v.includes("v"))
         .map(v=>v.replace(/v/g,"ü"));
-      return [text,[...new Set([...vs,...extra])]];
+      // The hanzi itself is also accepted (as in zh_zhuyin): tapping
+      // the IME candidate commits hanzi, not the pinyin letters.
+      return [text,[...new Set([...vs,...extra,text])]];
     });
     reading.forEach(pair=>{
       pair[1]=pair[1].replace(/[1-5]$/,"");
@@ -1036,6 +1038,7 @@ function beginComposition(el,fieldBase){
   // from its value, so rebuilding Korean raw text from the field
   // alone would lose the placeholder token and diverge.
   S.compBase=fieldBase;
+  S.compHistoryLen=S.history?S.history.length:0;
   S.compRawBase=S.mode==="ko"?S.koRaw:S.typed;
   S.compSegment="";S.compFed="";
 }
@@ -1059,7 +1062,16 @@ function finishComposition(el,ev){
   if(data&&data.startsWith(S.compFed)&&data.length>segment.length)
     segment=data;
   S.composing=false;
-  if(segment.startsWith(S.compFed)){
+  if(S.mode==="zh_pinyin"&&segment&&/[\u3400-\u9fff]/.test(segment)
+    &&!segment.startsWith(S.compFed)){
+    // IME candidate tapped: the composition letters already fed as a
+    // stable prefix (niha for 你好) were replaced by hanzi. Roll the
+    // fed letters back to the composition start and feed the hanzi
+    // instead (accepted as a variant), so committing the candidate
+    // is not a double miss. Same for a hanzi + trailing pinyin mix.
+    while(S.history.length>S.compHistoryLen)undoChar();
+    feedString(segment);
+  }else if(segment.startsWith(S.compFed)){
     feedString(segment.slice(S.compFed.length));
   }else if(data&&data!==S.compFed){
     // ev.data is a fresh final syllable not covered by the fed prefix.
