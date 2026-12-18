@@ -1434,6 +1434,25 @@ function typeChar(raw){
   if(code===0x3000||code===0x00a0)norm=" ";
   else if((code>=0xff10&&code<=0xff19)||(code>=0xff21&&code<=0xff3a)
     ||(code>=0xff41&&code<=0xff5a))norm=String.fromCharCode(code-0xfee0);
+  // Japanese: the reading is hiragana, but an IME commit can come out
+  // as katakana (パスワード etc. -- 36 prompts contain katakana words,
+  // and no unit expects katakana), so fold katakana (incl. halfwidth)
+  // to hiragana. ー is shared and stays as-is.
+  if(S.mode.startsWith("ja_")){
+    if(code>=0xff66&&code<=0xff9d)norm=raw.normalize("NFKC");
+    const c=norm.codePointAt(0);
+    if(c>=0x30a1&&c<=0x30f6)norm=String.fromCharCode(c-0x60);
+  }
+  // Pinyin: the reading row shows tone marks (nǐ), so a long-press
+  // tone-marked vowel must mean its plain letter, the same input the
+  // helper asks for. ǖǘǚǜ fold to ü (already an accepted variant).
+  if(S.mode==="zh_pinyin"){
+    const tone={"ā":"a","á":"a","ǎ":"a","à":"a","ē":"e","é":"e","ě":"e",
+      "è":"e","ī":"i","í":"i","ǐ":"i","ì":"i","ō":"o","ó":"o","ǒ":"o",
+      "ò":"o","ū":"u","ú":"u","ǔ":"u","ù":"u","ǖ":"ü","ǘ":"ü","ǚ":"ü",
+      "ǜ":"ü"}[norm.toLowerCase()];
+    if(tone)norm=tone;
+  }
   let ch=(S.mode.startsWith("ja_")||S.mode==="ko")?norm:norm.toLowerCase();
   const snap={states:S.input.states.map(st=>({...st})),
     typed:S.typed,keyCount:S.keyCount};
