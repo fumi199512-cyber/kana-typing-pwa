@@ -75,7 +75,6 @@ body{
    the compact keyboard-open layout). */
 #sentence.ko{font-size:clamp(30px,8vw,48px); line-height:1.25;
   letter-spacing:1px}
-#legend{flex:none; text-align:center; font-size:11px; color:rgba(220,232,222,.8)}
 #reading{flex:none; display:flex; justify-content:flex-start; gap:2px;
   overflow-x:auto; overflow-y:hidden; min-height:52px; padding:2px 4px;
   scrollbar-width:none}
@@ -133,8 +132,20 @@ button{font-family:inherit; cursor:pointer}
   background:rgba(13,17,14,.55); border:1px solid rgba(220,232,222,.28);
   border-radius:4px; font-size:11px; font-weight:700; line-height:1;
   color:rgba(238,244,238,.88)}
+/* Home-position keys (F/J positions) stand out a little: brighter
+   face plus a small bump bar along the bottom edge, like the nub
+   on a real F/J key. The next-key and mistake highlights below
+   override the face colour, so they never fight with this. */
+.kbKey.home{background:rgba(220,232,222,.24);
+  border-color:rgba(220,232,222,.55); color:#fff;
+  box-shadow:inset 0 -3px 0 rgba(255,208,155,.9)}
 .kbKey.next{background:#965123; border-color:#ffd09b; color:#fff;
   box-shadow:0 0 0 1px #ffd09b,0 2px 6px rgba(0,0,0,.45)}
+/* After a mistake the correct key turns light blue (水色) instead
+   of the usual brown-orange, for as long as the mistake bubble is
+   up (until the right key is pressed or 3s pass). */
+.kbKey.miss{background:#8fd3f4; border-color:#e3f5ff; color:#0d3348;
+  box-shadow:0 0 0 1px #e3f5ff,0 2px 6px rgba(0,0,0,.45)}
 /* bottom controls */
 #controls{flex:none; display:flex; gap:8px; justify-content:center;
   align-items:flex-end; flex-wrap:nowrap; width:100%}
@@ -198,7 +209,6 @@ body.kb-open #sentence{font-size:clamp(19px,5.4vw,27px);line-height:1.25;
   letter-spacing:1px}
 body.kb-open #sentence.ko{font-size:clamp(25px,7vw,36px);line-height:1.22;
   letter-spacing:1px}
-body.kb-open #legend{font-size:10px}
 body.kb-open #reading,body.kb-open #transcription{min-height:40px}
 body.kb-open .unit{min-width:28px;padding:0 2px}
 body.kb-open .unit .main{font-size:18px}
@@ -230,7 +240,6 @@ body.kb-open #resultChar{width:100px;height:100px}
   </div>
   <div id="modeLine"></div>
   <div id="sentence">読み込み中…</div>
-  <div id="legend"></div>
   <div id="reading"></div>
   <div id="transcription" hidden></div>
   <div id="translation"></div>
@@ -294,7 +303,6 @@ function normalizeModeId(id){
   return MODES.some(m=>m.id===mapped)?mapped:"ja_romaji";
 }
 const POS_COLORS={s:"#c9a7eb",v:"#f4a6b0",n:"#9ec5e8",a:"#a9dcb2",c:"#f2e2a0"};
-const POS_LABELS={s:"主語",v:"動詞",n:"名詞",a:"形容詞",c:"接続詞"};
 const INK="#f5f7f3",DONE="#888",CURRENT="#ffd09b";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -1550,20 +1558,29 @@ function nextKeyboardChar(){
   return ch;
 }
 let kbRenderedMode="";
+// True while the mistake bubble is up: the correct key is shown in
+// light blue instead of the usual next-key highlight.
+let kbMiss=false;
 function renderKeyboard(){
   const el=$("keyboardView");
   if(!el)return;
   if(kbRenderedMode!==S.mode){
     kbRenderedMode=S.mode;
-    el.innerHTML=(KB_LAYOUTS[S.mode]||[]).map(row=>
-      '<div class="kbRow">'+row.map(k=>
-        `<div class="kbKey" data-match="${esc(k.match)}"`
+    // Every layout's home row is row 2, and the F/J positions are
+    // its 4th and 7th keys (は/ま, f/j, ㄑ/ㄨ, ㄹ/ㅓ, а/о).
+    el.innerHTML=(KB_LAYOUTS[S.mode]||[]).map((row,ri)=>
+      '<div class="kbRow">'+row.map((k,ki)=>
+        `<div class="kbKey${ri===2&&(ki===3||ki===6)?" home":""}"`
+        +` data-match="${esc(k.match)}"`
         +` style="flex-grow:${k.w}">${esc(k.label)}</div>`).join("")
       +"</div>").join("");
   }
   const ch=nextKeyboardChar();
-  el.querySelectorAll(".kbKey").forEach(k=>
-    k.classList.toggle("next",!!ch&&k.dataset.match.includes(ch)));
+  el.querySelectorAll(".kbKey").forEach(k=>{
+    const isNext=!!ch&&k.dataset.match.includes(ch);
+    k.classList.toggle("next",isNext);
+    k.classList.toggle("miss",isNext&&kbMiss);
+  });
 }
 
 // ---- next-key hint bubble (shown under Butter on a mistake) ----
@@ -1602,6 +1619,9 @@ function showKeyBubble(){
   el.textContent=ch;
   el.hidden=false;
   positionKeyBubble();
+  // The correct key on the keyboard view turns light blue for the
+  // same span the bubble is up (right key pressed, or 3s).
+  kbMiss=true;renderKeyboard();
   clearTimeout(keyBubbleTimer);
   keyBubbleTimer=setTimeout(hideKeyBubble,3000);
 }
@@ -1609,6 +1629,7 @@ function hideKeyBubble(){
   clearTimeout(keyBubbleTimer);
   const el=$("keyBubble");
   if(el)el.hidden=true;
+  if(kbMiss){kbMiss=false;renderKeyboard();}
 }
 function positionKeyBubble(){
   const el=$("keyBubble");
@@ -1940,8 +1961,6 @@ function initControls(){
   $("resultOverlay").addEventListener("click",ev=>{
     if(ev.target===$("resultOverlay"))
       $("resultOverlay").classList.remove("show");});
-  $("legend").innerHTML=Object.keys(POS_COLORS).map(k=>
-    `<span style="color:${POS_COLORS[k]}">■</span>${POS_LABELS[k]}`).join("　");
   refreshVoiceOptions();
 }
 async function init(){
