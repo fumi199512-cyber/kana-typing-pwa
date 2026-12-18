@@ -1062,13 +1062,18 @@ function finishComposition(el,ev){
   if(data&&data.startsWith(S.compFed)&&data.length>segment.length)
     segment=data;
   S.composing=false;
-  if(S.mode==="zh_pinyin"&&segment&&/[\u3400-\u9fff]/.test(segment)
+  if((S.mode==="zh_pinyin"||S.mode==="zh_zhuyin")&&segment
+    &&/[\u3400-\u9fff]/.test(segment)
     &&!segment.startsWith(S.compFed)){
-    // IME candidate tapped: the composition letters already fed as a
-    // stable prefix (niha for 你好) were replaced by hanzi. Roll the
-    // fed letters back to the composition start and feed the hanzi
-    // instead (accepted as a variant), so committing the candidate
-    // is not a double miss. Same for a hanzi + trailing pinyin mix.
+    // IME candidate tapped: the composition already fed as a stable
+    // prefix (niha for 你好 in pinyin, ㄋㄧˇㄏ for 你好 in zhuyin)
+    // was replaced by hanzi. Roll the fed text back to the
+    // composition start and feed the hanzi instead (accepted as a
+    // variant in both zh modes), so committing the candidate is not
+    // a double miss. Same for a hanzi + trailing composition mix.
+    // (zhuyin had the same trap as pinyin: the helper says hanzi
+    // confirmation is OK, but the already-fed zhuyin prefix stayed
+    // and the hanzi then missed on top of it.)
     while(S.history.length>S.compHistoryLen)undoChar();
     feedString(segment);
   }else if(segment.startsWith(S.compFed)){
