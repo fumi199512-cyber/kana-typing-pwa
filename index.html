@@ -358,13 +358,34 @@ Object.values(seFallback).forEach(a=>{
 let audioCtx=null,seBuffers={},seDataPromise=null,seLoadPromise=null;
 let audioUnlocked=false,speechPrimed=false;
 let lastSe=0;
+// Speech/SE coexistence (iOS): "playback" is an exclusive session
+// type -- it pauses other playback audio instead of mixing. While
+// speechSynthesis is reading, every keystroke used to re-assert
+// type="playback" (playSe, unlockAudio on keydown, ensureAudioCtx)
+// and resume() the context, reconfiguring the AVAudioSession under
+// the synthesizer and cutting the voice off. Now: while speaking,
+// the session type is "transient" (short sounds play on top of
+// other audio, ducking it instead of pausing it), nothing touches
+// the session type or resumes the context, and the SE gain is
+// ducked. When the last utterance ends, "playback" is restored so
+// the SE stays audible with the silent switch on.
+let speechGen=0,speechPending=0;
+function isSpeaking(){
+  return speechPending>0||!!(window.speechSynthesis&&
+    (speechSynthesis.speaking||speechSynthesis.pending));
+}
+function setAudioSessionType(type){
+  if(navigator.audioSession&&navigator.audioSession.type!==type){
+    try{navigator.audioSession.type=type;}catch(e){}
+  }
+}
 function setPlaybackSession(){
   // "playback" keeps WebAudio audible with the iOS silent switch on,
-  // including standalone (home-screen) launches. Re-assert it often:
-  // speechSynthesis can switch the session category behind our back.
-  if(navigator.audioSession){
-    try{navigator.audioSession.type="playback";}catch(e){}
-  }
+  // including standalone (home-screen) launches. Only assign when
+  // the value actually differs, and never while speaking: touching
+  // the session mid-utterance is what interrupted the voice.
+  if(isSpeaking())return;
+  setAudioSessionType("playback");
 }
 function ensureAudioCtx(create){
   // Do NOT create the context outside a user gesture: a context
@@ -374,10 +395,13 @@ function ensureAudioCtx(create){
     const AC=window.AudioContext||window.webkitAudioContext;
     if(AC){try{audioCtx=new AC();}catch(e){}}
   }
-  setPlaybackSession();
+  setPlaybackSession(); // no-op while speaking
   // iOS reports "interrupted" (not just "suspended") after speech,
-  // calls or backgrounding; resume from any non-running state.
-  if(audioCtx&&audioCtx.state!=="running"&&audioCtx.state!=="closed")
+  // calls or backgrounding; resume from any non-running state --
+  // but not while speaking, where resume() can cut the voice off.
+  // The context is resumed again once speech ends / on next unlock.
+  if(audioCtx&&audioCtx.state!=="running"&&audioCtx.state!=="closed"
+     &&!isSpeaking())
     audioCtx.resume().catch(()=>{});
   return audioCtx;
 }
@@ -432,6 +456,10 @@ function primeAudioElement(el){
   }catch(e){}
 }
 function unlockAudio(){
+  // Runs on every pointerdown/keydown; while speaking it must not
+  // touch the session or the context (see isSpeaking note above).
+  // Speech only starts after an unlock, so nothing is lost.
+  if(isSpeaking())return;
   const ctx=ensureAudioCtx(true);
   loadSeBuffers();
   if(ctx&&(!audioUnlocked||ctx.state!=="running")){
@@ -456,19 +484,26 @@ function unlockAudio(){
 function playSe(kind){
   const now=performance.now();
   if(now-lastSe<45)return; lastSe=now;
-  setPlaybackSession();
-  const ctx=ensureAudioCtx(false);
+  const speaking=isSpeaking();
+  // While speaking: never re-assert the session type and never
+  // resume() -- both reconfigure the iOS audio session under the
+  // synthesizer. Play through the already-running context only,
+  // ducked so the voice stays intelligible; if the context is not
+  // running, skip this SE rather than interrupt the reading.
+  const ctx=speaking?audioCtx:ensureAudioCtx(false);
   if(ctx&&seBuffers[kind]){
+    if(speaking&&ctx.state!=="running")return;
     try{
       const src=ctx.createBufferSource();
       src.buffer=seBuffers[kind];
       const gain=ctx.createGain();
-      gain.gain.value=SE_GAIN[kind]||1;
+      gain.gain.value=(SE_GAIN[kind]||1)*(speaking?0.35:1);
       src.connect(gain);gain.connect(ctx.destination);
       src.start(0);
       return;
-    }catch(e){}
+    }catch(e){if(speaking)return;}
   }
+  if(speaking)return; // no <audio> fallback mid-utterance either
   if(ctx)loadSeBuffers(); // decode may still be pending/failed once
   const audio=seFallback[kind];
   try{
@@ -488,7 +523,9 @@ function playSe(kind){
 function voiceSource(){return $("voiceSel").value||"internal";}
 function voiceRate(){return parseFloat($("rateSel").value||"1");}
 function stopVoice(){
+  speechGen++;speechPending=0;
   if(window.speechSynthesis)speechSynthesis.cancel();
+  setAudioSessionType("playback");
 }
 function pickVoice(lang){
   if(!window.speechSynthesis)return null;
@@ -499,18 +536,33 @@ function pickVoice(lang){
 }
 function speakSequence(parts,rate){
   if(!window.speechSynthesis)return;
+  const gen=++speechGen;
   speechSynthesis.cancel();
-  for(const [text,lang] of parts){
-    if(!text)continue;
+  // Prepare the context BEFORE speaking, then switch the session
+  // to "transient" so keystroke SEs mix on top (ducked) instead of
+  // the exclusive "playback" type pausing the voice. Nothing may
+  // touch the session/context after speak() until speech ends.
+  ensureAudioCtx(false);
+  const queue=parts.filter(([text])=>text);
+  speechPending=queue.length;
+  if(!queue.length){setAudioSessionType("playback");return;}
+  setAudioSessionType("transient");
+  const done=()=>{
+    if(gen!==speechGen)return;
+    if(--speechPending<=0){
+      speechPending=0;
+      setAudioSessionType("playback"); // silent-switch-proof SE again
+      ensureAudioCtx(false); // resume if speech interrupted it
+    }
+  };
+  for(const [text,lang] of queue){
     const u=new SpeechSynthesisUtterance(text);
     u.lang=lang;u.rate=rate;
     const v=pickVoice(lang);
     if(v)u.voice=v;
+    u.onend=done;u.onerror=done;
     speechSynthesis.speak(u); // queued: target language, then Japanese
   }
-  // Speech can move the iOS audio session / interrupt the context;
-  // put it back so the next keystroke SE is audible.
-  setPlaybackSession();ensureAudioCtx(false);
 }
 function speakPrompt(){
   const d=curData();if(!d)return;
