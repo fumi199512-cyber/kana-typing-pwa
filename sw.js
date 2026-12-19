@@ -1,10 +1,10 @@
-const CACHE = "kana-typing-v25";
+const CACHE = "kana-typing-v26";
 const ASSETS = [
   ".", "index.html", "manifest.webmanifest", "data/game.json",
   "assets/backgrounds/default.jpg",
   "assets/gif/Butter-Idle.gif", "assets/gif/Butter-Move.gif",
   "assets/gif/Butter-Groggy.gif", "assets/gif/Butter-High.gif",
-  "assets/se/typing.m4a", "assets/se/typing_ng_KR.m4a",
+  "assets/se/typing.m4a", "assets/se/typing_ng.m4a",
   "icons/icon-192.png", "icons/icon-512.png",
   "icons/maskable-512.png", "icons/apple-touch-icon.png"
 ];

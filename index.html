@@ -413,8 +413,8 @@ const curData=()=>{const p=curPhrase();return p?p.modes[S.mode]:null;};
 // AudioContext and play the SE from decoded buffers (allowed any time
 // after that), and prime speechSynthesis for the voice so later,
 // non-gesture playback (next question etc.) is permitted.
-const SE_FILES={ok:"assets/se/typing.m4a",ng:"assets/se/typing_ng_KR.m4a"};
-const SE_GAIN={ok:1.8,ng:1.3}; // source files are quiet (-17/-10 dB peak)
+const SE_FILES={ok:"assets/se/typing.m4a",ng:"assets/se/typing_ng.m4a"};
+const SE_GAIN={ok:1.8,ng:1.3}; // source files are quiet (-17/-9 dB peak)
 const seFallback={ok:new Audio(SE_FILES.ok),ng:new Audio(SE_FILES.ng)};
 Object.values(seFallback).forEach(a=>{
   a.preload="auto";a.volume=1;a.muted=false;});
