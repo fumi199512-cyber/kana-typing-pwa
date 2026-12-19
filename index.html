@@ -165,13 +165,15 @@ button{font-family:inherit; cursor:pointer}
    narrow like a phone tenkey instead of stretching full width.
    The kana keys also show their flick characters (left/up/right/
    down) in small type around the centre kana, like the guide a
-   phone pops up while flicking, so those keys are taller. */
+   phone pops up while flicking. Every tenkey key -- kana,
+   punctuation, and the bottom ⇧/␣/⏎/⌫ row -- is the same
+   height; the uniform height is chosen so the whole tenkey
+   stays about as tall as the old mixed-height one. */
 #keyboardView.tenkey{width:min(360px,100%)}
 /* JIS kana display: 13 keys across, so a touch wider than qwerty. */
 #keyboardView.kana{width:min(720px,100%)}
 #keyboardView.kana .kbKey{font-size:12px}
-#keyboardView.tenkey .kbKey{height:24px;font-size:13px}
-#keyboardView.tenkey .kbKey.flick{height:38px}
+#keyboardView.tenkey .kbKey{height:36px;font-size:13px}
 .kbKey.flick .kbMain{font-size:15px}
 .kbFlick{position:absolute;font-size:9px;font-weight:600;line-height:1;
   opacity:.78;pointer-events:none}
@@ -244,7 +246,8 @@ button{font-family:inherit; cursor:pointer}
   box-shadow:0 0 0 2px #ffd09b}
 /* Screen-button input method: the on-screen keyboard becomes the
    real keyboard, so keys grow to a tappable size (52px rows; the
-   flick tenkey's kana keys 64px with bigger flick characters).
+   flick tenkey's keys uniformly 62px with bigger flick
+   characters).
    Portrait 390x844 still fits progress+prompt+reading+input+
    buttons+keyboard+controls (see the layout estimate in README);
    short landscape viewports shrink back and drop the translation
@@ -254,8 +257,7 @@ body.buttons-mode .kbRow{gap:4px}
 body.buttons-mode .kbKey{height:52px;font-size:17px;border-radius:8px}
 body.buttons-mode .kbKey.shiftKey{font-size:19px}
 body.buttons-mode #keyboardView.tenkey{width:min(430px,100%)}
-body.buttons-mode #keyboardView.tenkey .kbKey{height:52px;font-size:16px}
-body.buttons-mode #keyboardView.tenkey .kbKey.flick{height:64px}
+body.buttons-mode #keyboardView.tenkey .kbKey{height:62px;font-size:16px}
 body.buttons-mode .kbKey.flick .kbMain{font-size:20px}
 body.buttons-mode .kbFlick{font-size:11px}
 body.buttons-mode .kbKeyPop{font-size:26px}
@@ -267,8 +269,7 @@ body.buttons-mode #inputShell{height:40px}
   body.buttons-mode #keyboardView{gap:3px}
   body.buttons-mode .kbRow{gap:3px}
   body.buttons-mode .kbKey{height:36px;font-size:14px}
-  body.buttons-mode #keyboardView.tenkey .kbKey{height:36px;font-size:13px}
-  body.buttons-mode #keyboardView.tenkey .kbKey.flick{height:42px}
+  body.buttons-mode #keyboardView.tenkey .kbKey{height:41px;font-size:13px}
   body.buttons-mode .kbKey.flick .kbMain{font-size:15px}
   body.buttons-mode .kbFlick{font-size:9px}
 }
@@ -368,8 +369,7 @@ body.kb-open #keyboardView{gap:1px;width:min(620px,100%)}
 body.kb-open #keyboardView.tenkey{width:min(320px,100%)}
 body.kb-open .kbRow{gap:1px}
 body.kb-open .kbKey{height:14px;font-size:9px;border-radius:3px}
-body.kb-open #keyboardView.tenkey .kbKey{height:16px;font-size:11px}
-body.kb-open #keyboardView.tenkey .kbKey.flick{height:28px}
+body.kb-open #keyboardView.tenkey .kbKey{height:26px;font-size:11px}
 body.kb-open .kbKey.flick .kbMain{font-size:12px}
 body.kb-open .kbFlick{font-size:8px}
 body.kb-open #keyboardView.kana .kbKey{font-size:9px}
@@ -389,9 +389,8 @@ body.kb-open #resultChar{width:100px;height:100px}
   body.buttons-mode.kb-open .kbRow{gap:3px}
   body.buttons-mode.kb-open .kbKey{height:36px;font-size:14px;
     border-radius:6px}
-  body.buttons-mode.kb-open #keyboardView.tenkey .kbKey{height:36px;
+  body.buttons-mode.kb-open #keyboardView.tenkey .kbKey{height:41px;
     font-size:13px}
-  body.buttons-mode.kb-open #keyboardView.tenkey .kbKey.flick{height:42px}
   body.buttons-mode.kb-open .kbKey.flick .kbMain{font-size:15px}
   body.buttons-mode.kb-open .kbFlick{font-size:9px}
 }
@@ -2280,7 +2279,10 @@ const KB_QWERTY=[
 // Japanese flick tenkey (the usual phone layout). Each row key's
 // match string is every kana on that key, dakuten/handakuten/small
 // forms included, so が lights か and っ lights た. を・ん・ー are
-// on the わ key, punctuation on the 、。 key. The 小ﾞﾟ key is the
+// on the わ key, punctuation on the 、。？！ key (centre 、, flick
+// left 、, up 。, right ？, down ！ -- shown in small type around
+// the centre 、 like the kana keys, and animated the same way).
+// The 小ﾞﾟ key is the
 // guide target only while a base kana is composing and its
 // dakuten/small form is expected (か pressed, が expected: see
 // tentativeGuideState), matched by the "ﾞ" guide character.
@@ -2300,7 +2302,7 @@ const KB_JA_FLICK=[
    KB_K("や","やゆよゃゅょ「」",1,"「ゆ」よ"),
    KB_K("ら","らりるれろ",1,"りるれろ")],
   [KB_K("小ﾞﾟ","ﾞﾟ"),KB_K("わ","わをんーゎ～",1,"をんー～"),
-   KB_K("、。？！","、。？！・「」")],
+   KB_K("、。？！","、。？！・「」",1,"、。？！")],
   [KB_K("⇧","⇧",1),KB_K("␣"," ",2),KB_K("⏎","\n",1),KB_K("⌫","\b",1)]];
 // PC JIS kana layout (the printed kana of a Japanese 106/109
 // keyboard). Each key's match string also carries the forms that
@@ -2593,9 +2595,13 @@ function renderKeyboard(){
         const shown=S.shift&&shiftChar?shiftChar:k.label;
         // Flick keys show their left/up/right/down characters in
         // small type around the centre kana (see KB_JA_FLICK); the
-        // shift face shows only the shifted character.
+        // shift face shows only the shifted character. The
+        // punctuation key's label names all four characters, but
+        // its centre (tap) character is 、, so that is what shows
+        // in the middle, with 、。？！ in small type around it.
+        const centre=k.label==="、。？！"?"、":shown;
         const inner=k.flick&&!(S.shift&&shiftChar)
-          ?`<span class="kbMain">${esc(shown)}</span>`
+          ?`<span class="kbMain">${esc(centre)}</span>`
             +[...k.flick].map((c,di)=>
               `<span class="kbFlick ${"fl fu fr fd".split(" ")[di]}">`
               +`${esc(c)}</span>`).join("")
@@ -2772,8 +2778,8 @@ function tapKeyInput(label,flick,dir){
   let ch=label;
   const shiftChar=kbShiftChar(label);
   if(flick&&dir)ch=[...flick]["lurd".indexOf(dir)]||label;
-  else if(label==="、。？！"&&dir)
-    ch={l:"、",u:"。",r:"？",d:"！"}[dir]||"、";
+  else if(label==="、。？！")
+    ch=dir?{l:"、",u:"。",r:"？",d:"！"}[dir]||"、":"、";
   else if(dir==="u"&&S.mode==="ja_romaji"
     &&S.jaKeyboard==="kana"&&shiftChar)ch=shiftChar;
   else if(dir==="u"&&KB_SWIPE_UP[label])ch=KB_SWIPE_UP[label];
@@ -2858,9 +2864,12 @@ function animateKey(key,dir,ch){
   },480);
 }
 // Find the on-screen key a typed character sits on, in whatever
-// layout is showing: exact label, shift face (uppercase, symbols,
-// 쌍자모, small kana, ü, ...), flick direction characters (い =
-// left of あ, こ = down from か), then the key's match string
+// layout is showing: exact label, flick direction characters
+// (い = left of あ, こ = down from か, ？ = right of 、。？！ --
+// checked before the shift face, since ？/を are also their own
+// key's shifted character and the flick direction is the motion
+// that produced them), shift face (uppercase, symbols, 쌍자모,
+// small kana, ü, ...), then the key's match string
 // (physical-key alternatives like JCUKEN/dubeolsik/Dachen letters,
 // dakuten/small forms on their base key, punctuation forms).
 // Returns {key,dir} or null.
@@ -2893,15 +2902,15 @@ function keyboardKeyForChar(raw){
     if(key)return {key,dir:""};
   }
   for(const c of tries){
-    const key=keys.find(k=>k.dataset.shift===c);
-    if(key)return {key,dir:"u"};
-  }
-  for(const c of tries){
     for(const key of keys){
       const flick=key.dataset.flick||"";
       if(flick.includes(c))
         return {key,dir:"lurd"[[...flick].indexOf(c)]};
     }
+  }
+  for(const c of tries){
+    const key=keys.find(k=>k.dataset.shift===c);
+    if(key)return {key,dir:"u"};
   }
   if(S.mode==="ja_romaji"&&S.jaKeyboard==="flick"){
     const punct={"、":"l","。":"u","？":"r","！":"d"};
@@ -3014,8 +3023,8 @@ function initKeyboardTap(){
     // mirrors the character selection in tapKeyInput).
     let popCh=label;
     if(flick&&dir)popCh=[...flick]["lurd".indexOf(dir)]||label;
-    else if(label==="、。？！"&&dir)
-      popCh={l:"、",u:"。",r:"？",d:"！"}[dir]||"、";
+    else if(label==="、。？！")
+      popCh=dir?{l:"、",u:"。",r:"？",d:"！"}[dir]||"、":"、";
     else if(dir==="u"&&S.mode==="ja_romaji"
       &&S.jaKeyboard==="kana"&&start.key.dataset.shift)
       popCh=start.key.dataset.shift;
