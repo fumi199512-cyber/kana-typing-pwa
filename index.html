@@ -1167,9 +1167,20 @@ function feedStablePrefix(segment){
   // "nihao" had only fed "niha", so the guide still pointed at
   // "o"). Candidate commits still roll back in finishComposition.
   const exact=S.mode==="zh_pinyin"||S.mode==="zh_zhuyin";
-  if(!exact&&chars.length<2)return; // last char may still change
+  if(!exact&&chars.length<2){
+    // Judging still holds the last character (below), but the
+    // guide must not lag one key behind the player's fingers:
+    // render now so the tentative guide state (see
+    // tentativeGuideState) advances the keyboard view, bubble
+    // target, reading row and sentence cursor immediately.
+    if(S.active&&!S.finished)renderAll();
+    return; // last char may still change
+  }
   const stable=exact?segment:chars.slice(0,-1).join("");
-  if(stable===S.compFed)return;
+  if(stable===S.compFed){
+    if(S.active&&!S.finished)renderAll();
+    return;
+  }
   if(stable.startsWith(S.compFed)){
     const fresh=stable.slice(S.compFed.length);
     S.compFed=stable;
@@ -1182,6 +1193,83 @@ function feedStablePrefix(segment){
   }
   // Otherwise the IME rewrote the stable prefix (autocorrect etc.):
   // leave the fed text as-is; compositionend reconciles the rest.
+  if(S.active&&!S.finished)renderAll();
+}
+// ---- tentative guide state ----
+// Judging holds the last composing character back in ja/en/ru
+// (feedStablePrefix): a flick kana can still mutate (か -> が via
+// the dakuten key, つ -> っ via the small-kana key, は -> ば -> ぱ),
+// and feeding か at once would count a mistake for a correct が.
+// English/Russian letters do not mutate, but they can arrive via
+// composition too (swipe typing, autocorrect, a keyboard left in
+// another language), where the same hold applied. The result was
+// the reported one-key guide lag in every mode except pinyin/
+// zhuyin (which feed immediately): the player pressed こ and the
+// guide still pointed at こ.
+//
+// Fix without touching judging: compute a *tentative* input state
+// by feeding the not-yet-judged composing suffix into a clone.
+// The guide (keyboard view, mistake bubble target, reading row,
+// sentence cursor, progress) reads the tentative state, so it
+// points at the next key to press right after each keystroke,
+// while errors/combo/history still only move when the stable
+// prefix is judged -- no double judging, no phantom mistakes for
+// dakuten/small-kana mutation, and candidate-commit rollback in
+// finishComposition is unchanged. A tentative character that does
+// not match keeps the guide on the correct key (it is not judged
+// yet, so no error is counted either). The one special case is a
+// base kana whose dakuten/small form is expected (か for が, つ
+// for っ, は/ば for ぱ): the next physical key is the 小ﾞﾟ key.
+const JA_PENDING_FORMS={
+  "が":["か"],"ぎ":["き"],"ぐ":["く"],"げ":["け"],"ご":["こ"],
+  "ざ":["さ"],"じ":["し"],"ず":["す"],"ぜ":["せ"],"ぞ":["そ"],
+  "だ":["た"],"ぢ":["ち"],"づ":["つ"],"で":["て"],"ど":["と"],
+  "ば":["は"],"び":["ひ"],"ぶ":["ふ"],"べ":["へ"],"ぼ":["ほ"],
+  "ぱ":["は","ば"],"ぴ":["ひ","び"],"ぷ":["ふ","ぶ"],
+  "ぺ":["へ","べ"],"ぽ":["ほ","ぼ"],"ゔ":["う"],
+  "ぁ":["あ"],"ぃ":["い"],"ぅ":["う"],"ぇ":["え"],"ぉ":["お"],
+  "っ":["つ"],"ゃ":["や"],"ゅ":["ゆ"],"ょ":["よ"],"ゎ":["わ"],
+};
+function tentativeGuideState(){
+  if(!S.composing||S.mode==="ko"||!S.input||S.interstitial
+    ||S.finished||!S.active)return null;
+  if(!S.compSegment.startsWith(S.compFed))return null;
+  const unfed=[...S.compSegment.slice(S.compFed.length)];
+  if(!unfed.length)return null;
+  const input=new InputState(S.units);
+  input.states=S.input.states.map(st=>({...st}));
+  let pendingMutation=false;
+  for(const raw of unfed){
+    const n=normalizeTypedChar(raw);
+    if(!n)continue;
+    if(input.feed(n.ch))continue;
+    if(S.mode.startsWith("ja_")&&/^[A-Z]$/.test(n.norm)
+      &&input.feed(n.norm.toLowerCase()))continue;
+    if(S.mode.startsWith("ja_")){
+      // Is this the base kana of the expected next character
+      // (か while が is expected, よ while ょ is expected inside
+      // しょ)? Then the next key is 小ﾞﾟ, not the row key again.
+      const index=input.confirmed();
+      const expected=new Set();
+      for(const st of input.states){
+        if(st.index>=S.units.length)continue;
+        for(const v of S.units[st.index][1])
+          if(v.startsWith(st.prefix)&&v[st.prefix.length])
+            expected.add(v[st.prefix.length]);
+      }
+      if(index<S.units.length)
+        expected.add([...S.units[index][0]][0]);
+      for(const ch of expected)
+        if((JA_PENDING_FORMS[ch]||[]).includes(n.ch))
+          pendingMutation=true;
+    }
+    break; // wrong or mutating tentative char: guide stays here
+  }
+  return {input,pendingMutation};
+}
+function effectiveInput(){
+  const t=tentativeGuideState();
+  return t?t.input:S.input;
 }
 const compGenKey=()=>S.generation+":"+S.qIndex;
 function beginComposition(el,fieldBase){
@@ -1411,7 +1499,7 @@ function progressFraction(){
   if(S.mode==="ko"&&S.koExpected.length&&!S.interstitial&&!S.finished)
     frac=S.koMatched/S.koExpected.length;
   else if(S.input&&!S.interstitial&&!S.finished&&S.units.length)
-    frac=S.input.confirmed()/S.units.length;
+    frac=effectiveInput().confirmed()/S.units.length;
   return Math.min(1,(S.completedLines+frac)/S.session.length);
 }
 function renderProgress(){
@@ -1427,7 +1515,7 @@ function renderProgress(){
 }
 function renderSentence(){
   const d=curData();if(!d)return;
-  const confirmed=S.input?S.input.confirmed():0;
+  const confirmed=S.input?effectiveInput().confirmed():0;
   let html="";
   if(S.sentenceMap){
     // Unit texts concatenate to the prompt: track progress per char.
@@ -1474,8 +1562,9 @@ function renderReading(){
     reading.hidden=true;reading.innerHTML="";return;
   }
   reading.hidden=false;
-  const confirmed=S.input?S.input.confirmed():0;
-  const partial=S.input?S.input.partial(confirmed):"";
+  const eff=S.input?effectiveInput():null;
+  const confirmed=eff?eff.confirmed():0;
+  const partial=eff?eff.partial(confirmed):"";
   let html='<div class="spacer"></div>';
   S.reading.forEach((pair,index)=>{
     const[main,staticSub]=pair;
@@ -1550,9 +1639,11 @@ const KB_QWERTY=[
 // Japanese flick tenkey (the usual phone layout). Each row key's
 // match string is every kana on that key, dakuten/handakuten/small
 // forms included, so が lights か and っ lights た. を・ん・ー are
-// on the わ key, punctuation on the 、。 key. The 小ﾞﾟ key itself
-// is never the guide target (the row key is lit instead), so its
-// match string is empty. No home-position marks here: a tenkey has
+// on the わ key, punctuation on the 、。 key. The 小ﾞﾟ key is the
+// guide target only while a base kana is composing and its
+// dakuten/small form is expected (か pressed, が expected: see
+// tentativeGuideState), matched by the "ﾞ" guide character.
+// No home-position marks here: a tenkey has
 // no home position. The 4th argument is the flick characters in
 // left/up/right/down order (iPhone layout: い段 left, う段 up,
 // え段 right, お段 down), shown in small type around the centre
@@ -1567,7 +1658,7 @@ const KB_JA_FLICK=[
   [KB_K("ま","まみむめも",1,"みむめも"),
    KB_K("や","やゆよゃゅょ「」",1,"「ゆ」よ"),
    KB_K("ら","らりるれろ",1,"りるれろ")],
-  [KB_K("小ﾞﾟ",""),KB_K("わ","わをんーゎ～",1,"をんー～"),
+  [KB_K("小ﾞﾟ","ﾞﾟ"),KB_K("わ","わをんーゎ～",1,"をんー～"),
    KB_K("、。？！","、。？！・「」")],
   [KB_K("␣"," ",2),KB_K("⏎","\n",1)]];
 const KB_LAYOUTS={
@@ -1644,14 +1735,19 @@ function jaGuide(){
   // complete can be true while a shorter ambiguous state still
   // points at the last unit (sentence-final ん typed "nn"); the
   // question is done then, so no guide.
-  if(!S.input||S.input.complete)return {bubble:"",key:""};
-  const index=S.input.confirmed();
+  const tentative=tentativeGuideState();
+  const input=tentative?tentative.input:S.input;
+  if(!input||input.complete)return {bubble:"",key:""};
+  if(tentative&&tentative.pendingMutation
+    &&S.jaKeyboard!=="romaji")
+    return {bubble:"小ﾞﾟ",key:"ﾞ"};
+  const index=input.confirmed();
   if(index>=S.units.length)return {bubble:"",key:""};
   const [text,variants]=S.units[index];
   if(PLACEHOLDER_TEXTS.has(text))return {bubble:"⏎",key:"\n"};
   if(text===" ")return {bubble:"␣",key:" "};
   if(S.jaKeyboard==="romaji"){
-    const partial=S.input.partial(index);
+    const partial=input.partial(index);
     const ascii=variants.filter(v=>/^[\x20-\x7e]+$/.test(v));
     const chosen=ascii.find(v=>partial&&v.startsWith(partial))
       ||ascii[0]||variants[0]||"";
@@ -1659,24 +1755,59 @@ function jaGuide(){
     const ch=(chosen[at]||chosen[0]||"").toLowerCase();
     return {bubble:ch===" "?"␣":ch,key:ch};
   }
-  const ch=[...text][0]||"";
+  // Inside a multi-kana unit (しょ) with し already composing, the
+  // next kana is ょ (や key), not し again.
+  const partial=input.partial(index);
+  const ch=(partial&&text.startsWith(partial)
+    ?[...text][[...partial].length]:[...text][0])||"";
   return {bubble:ch,key:ch};
+}
+// Next physical key for Korean. The expected jamo stream drops
+// syllable-initial ㅇ, but the key to press at a vowel-initial
+// syllable boundary is still ㅇ (아 starts with ㅇ, not ㅏ). The
+// old boundary check only looked at the matched length, so after
+// pressing that ㅇ -- standalone (ㅇ, 있ㅇ) or attached as 받침
+// (가 + ㅇ = 강 for 가아) -- the guide still pointed at ㅇ, one
+// key behind the fingers. Detect the already-pressed initial ㅇ
+// from the raw text / divergent tail and advance to the vowel.
+function koGuideChar(){
+  if(S.finished||S.interstitial)return "";
+  const tok=S.koExpected[S.koMatched];
+  if(!tok)return "";
+  if(tok==="\n"||tok===" ")return tok;
+  const idx=S.koUnitEnds.findIndex(end=>end>S.koMatched);
+  if(idx>=0){
+    const start=idx?S.koUnitEnds[idx-1]:0;
+    const text=S.units[idx]&&S.units[idx][0];
+    const code=text&&text.length===1?text.codePointAt(0):0;
+    const vowelInitial=code>=0xac00&&code<0xac00+11172
+      &&KO_INITIAL[Math.floor((code-0xac00)/588)]==="ㅇ";
+    if(vowelInitial&&S.koMatched===start){
+      const rawChars=[...S.koRaw];
+      const last=rawChars[rawChars.length-1];
+      const prev=rawChars[rawChars.length-2];
+      const prevCode=prev?prev.codePointAt(0):0;
+      // Standalone ㅇ after a syllable/space/start is the pressed
+      // initial; after compat jamo it is a 받침 typed key by key
+      // (ㄱㅏㅇ for 강), not yet the next syllable's initial.
+      const standaloneIeung=last==="ㅇ"
+        &&!(prevCode>=0x3131&&prevCode<=0x3163);
+      // 받침-attached initial: 강 typed for 가아 leaves a
+      // divergent tail ㅇ in the input jamo stream.
+      const tailIeung=S.koInputJamo[S.koMatched]==="ㅇ";
+      if(!standaloneIeung&&!tailIeung)return "ㅇ";
+    }
+  }
+  return tok;
 }
 function nextKeyboardChar(){
   if(S.finished||S.interstitial)return "";
   if(S.mode==="ja_romaji")return jaGuide().key;
   if(S.mode==="ko"){
-    // The jamo stream drops syllable-initial ㅇ, but the key to
-    // press at a syllable boundary is still ㅇ (아 starts with ㅇ,
-    // not ㅏ), so light ㅇ there instead of the vowel.
-    const idx=S.koUnitEnds.findIndex(end=>end>S.koMatched);
-    if(idx>=0&&(idx===0?S.koMatched===0
-        :S.koMatched===S.koUnitEnds[idx-1])){
-      const text=S.units[idx]&&S.units[idx][0];
-      const code=text&&text.length===1?text.codePointAt(0):0;
-      if(code>=0xac00&&code<0xac00+11172
-        &&KO_INITIAL[Math.floor((code-0xac00)/588)]==="ㅇ")return "ㅇ";
-    }
+    let ch=koGuideChar();
+    const base=KB_BASE.ko;
+    if(base&&base[ch])ch=base[ch]; // shifted jamo -> base key
+    return ch;
   }
   let ch=nextKeyChar();
   if(ch==="⏎")ch="\n";
@@ -1731,14 +1862,15 @@ let keyBubbleTimer=0;
 function nextKeyChar(){
   if(S.mode==="ja_romaji")return jaGuide().bubble;
   if(S.mode==="ko"){
-    const tok=S.koExpected[S.koMatched];
+    const tok=koGuideChar();
     if(!tok)return "";
     return tok==="\n"?"⏎":tok===" "?"\u2423":tok;
   }
   if(!S.input)return "";
-  const index=S.input.confirmed();
+  const input=effectiveInput();
+  const index=input.confirmed();
   if(index>=S.units.length)return "";
-  const partial=S.input.partial(index);
+  const partial=input.partial(index);
   const variant=S.units[index][1].find(v=>v.startsWith(partial))
     ||S.units[index][1][0]||"";
   let ch=variant[partial.length]||"";
@@ -1747,7 +1879,7 @@ function nextKeyChar(){
     // one is still open (zhuyin first tone: ㄔㄨ done, ㄔㄨˉ open):
     // the next key is the next unit's first character, not the
     // optional first-tone space.
-    const done=S.input.states.filter(st=>st.index>index)
+    const done=input.states.filter(st=>st.index>index)
       .map(st=>st.index);
     if(done.length){
       const next=Math.min(...done);
@@ -1819,15 +1951,14 @@ function startGame(){
   loadQuestion(true);
   focusInput();
 }
-function typeChar(raw){
-  if(!S.active||S.interstitial||S.finished||!S.input)return;
-  if(!raw||[...raw].length!==1)return;
+function normalizeTypedChar(raw){
+  if(!raw||[...raw].length!==1)return null;
   // 「。」is never typed; ignore it (e.g. included in an IME commit)
   // instead of counting a mistake. Same for ．in ja/zh modes, where
   // it can only mean the dropped 。. Halfwidth "." is unaffected.
   if(raw==="。"||raw==="｡"
     ||(raw==="．"&&(S.mode.startsWith("ja_")||S.mode.startsWith("zh_"))))
-    return;
+    return null;
   // Fullwidth letters/digits (keyboard left in fullwidth mode) and
   // wide spaces (U+3000/U+00A0) mean their halfwidth equivalents.
   // Fullwidth punctuation is left alone: aliases/ignores above and
@@ -1856,7 +1987,14 @@ function typeChar(raw){
       "ǜ":"ü"}[norm.toLowerCase()];
     if(tone)norm=tone;
   }
-  let ch=(S.mode.startsWith("ja_")||S.mode==="ko")?norm:norm.toLowerCase();
+  const ch=(S.mode.startsWith("ja_")||S.mode==="ko")?norm:norm.toLowerCase();
+  return {norm,ch};
+}
+function typeChar(raw){
+  if(!S.active||S.interstitial||S.finished||!S.input)return;
+  const normalized=normalizeTypedChar(raw);
+  if(!normalized)return;
+  let {norm,ch}=normalized;
   const snap={states:S.input.states.map(st=>({...st})),
     typed:S.typed,keyCount:S.keyCount};
   if(!S.input.feed(ch)){
