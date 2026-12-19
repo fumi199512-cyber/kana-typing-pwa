@@ -391,10 +391,10 @@ const MODES=[
  // With a Chinese IME keyboard the composition also held the last
  // typed letter back from judging, leaving the next-key guide one
  // key behind the player's fingers.
- {id:"zh_pinyin",label:"中国語（簡体字）・拼音入力",lang:"zh-CN",langName:"中国語（簡体）",
+ {id:"zh_pinyin",label:"中国語",lang:"zh-CN",langName:"中国語",
   keyboardLang:"en",noConvert:true,
   placeholder:"タップして拼音入力（英字）"},
- {id:"zh_zhuyin",label:"中国語（繁体字）・注音入力",lang:"zh-TW",langName:"中国語（繁体）",
+ {id:"zh_zhuyin",label:"中国語",lang:"zh-TW",langName:"中国語",
   noConvert:true,
   placeholder:"タップして注音入力"},
  {id:"ko",label:"韓国語",lang:"ko",langName:"韓国語",
@@ -402,6 +402,30 @@ const MODES=[
  {id:"ru",label:"ロシア語",lang:"ru",langName:"ロシア語",noConvert:true,
   placeholder:"タップしてロシア語入力"},
 ];
+// The mode select shows five languages: the two Chinese scripts
+// (zh_pinyin / zh_zhuyin) are one visible "中国語" mode, since the
+// script is chosen with the 中国語キーボード pulldown (and by the
+// characters typed). Internally S.mode still holds the script id,
+// which drives the data, keyboard, input field and voice; only
+// user-visible naming, the saved mode id and the highscore/voice
+// storage keys use the unified "zh".
+const MODE_OPTIONS=[
+ {id:"ja_romaji",label:"日本語・フリック入力"},
+ {id:"en",label:"英語"},
+ {id:"zh",label:"中国語"},
+ {id:"ko",label:"韓国語"},
+ {id:"ru",label:"ロシア語"},
+];
+const ZH_SCRIPTS=["zh_pinyin","zh_zhuyin"];
+const isZhMode=id=>ZH_SCRIPTS.includes(id);
+const visibleModeId=id=>isZhMode(id)?"zh":id;
+function saveModeChoice(){
+  try{
+    localStorage.setItem("kanaTypingMode",visibleModeId(S.mode));
+    if(isZhMode(S.mode))
+      localStorage.setItem("kanaTypingZhScript",S.mode);
+  }catch(e){}
+}
 // The two Japanese modes (ja_romaji / ja_kana) were identical on a
 // phone -- both are flick kana input -- so they are merged into the
 // single ja_romaji mode above ("日本語・フリック入力", kana reading
@@ -411,6 +435,11 @@ const MODES=[
 // migrateLegacyStorage).
 const LEGACY_MODE_ALIASES={ja_kana:"ja_romaji"};
 function normalizeModeId(id){
+  // A saved zh_pinyin/zh_zhuyin (from when Chinese was two modes)
+  // still resolves to that script; a saved unified "zh" resolves
+  // to the last-used script.
+  if(id==="zh")return ZH_SCRIPTS.includes(S.zhScript)
+    ?S.zhScript:"zh_pinyin";
   const mapped=LEGACY_MODE_ALIASES[id]||id;
   return MODES.some(m=>m.id===mapped)?mapped:"ja_romaji";
 }
@@ -453,7 +482,7 @@ class InputState{
 // ---- app state ----
 let DATA=null;
 const S={
-  mode:"ja_romaji",jaKeyboard:"flick",inputMethod:"native",
+  mode:"ja_romaji",zhScript:"zh_pinyin",jaKeyboard:"flick",inputMethod:"native",
   shift:false,shiftLock:false,lastShiftTapAt:0,
   active:false,finished:false,interstitial:false,
   session:[],qIndex:0,units:[],input:null,typed:"",
@@ -1226,8 +1255,8 @@ function applyInputMethod(focusNative=false){
 // spelled the same in both scripts does not trigger it. Manual
 // mode-select switching still resets the game as before; this
 // automatic switch deliberately does not (errors/combo/score and
-// the question all continue, and the result/highscore are recorded
-// under whichever Chinese mode the game ends in). The prompt is
+// the question all continue, and the result/highscore use the
+// unified 中国語 mode either way). The prompt is
 // not re-read aloud mid-question; the next question uses the new
 // mode's voice.
 const ZHUYIN_CHARS=new Set([..."ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦˊˇˋ˙ˉ"]);
@@ -1272,9 +1301,9 @@ function zhSwitchTarget(str){
 function switchZhMode(target){
   const phrase=curPhrase();if(!phrase)return false;
   const confirmed=S.input?S.input.confirmed():0;
-  S.mode=target;
-  const modeSel=$("modeSel");if(modeSel)modeSel.value=target;
-  try{localStorage.setItem("kanaTypingMode",target);}catch(e){}
+  S.mode=target;S.zhScript=target;
+  const modeSel=$("modeSel");if(modeSel)modeSel.value="zh";
+  saveModeChoice();
   // Invalidate any composition from the old field: its remaining
   // updates/commit belong to the old keyboard and must not feed
   // into the new mode (the handlers also ignore non-current
@@ -2702,14 +2731,15 @@ function finishGame(endedEarly){
   const storeKey="kanaTypingHighscores";
   let all={};
   try{all=JSON.parse(localStorage.getItem(storeKey)||"{}");}catch(e){}
-  let rows=Array.isArray(all[S.mode])?all[S.mode]:[];
+  const scoreKey=visibleModeId(S.mode);
+  let rows=Array.isArray(all[scoreKey])?all[scoreKey]:[];
   let newRank=-1;
   if(!endedEarly&&finishedQ===S.session.length&&keySpeed>0){
     const rec={score:keySpeed,recordedAt:Date.now()};
     rows=[...rows,rec].sort((a,b)=>b.score-a.score);
     newRank=rows.indexOf(rec);
     if(newRank>=5)newRank=-1;
-    rows=rows.slice(0,5);all[S.mode]=rows;
+    rows=rows.slice(0,5);all[scoreKey]=rows;
     try{localStorage.setItem(storeKey,JSON.stringify(all));}catch(e){}
   }
   $("resultTitle").textContent=endedEarly?"途中で終了しました":"おつかれさまでした。";
@@ -2771,25 +2801,36 @@ function refreshVoiceOptions(speakOnChange=true){
   sel.innerHTML=`<option value="none">ボイスなし</option>`
     +`<option value="internal">内部音声（${jaMode?name:name+"→日本語訳"}）</option>`;
   let remembered=null;
-  try{remembered=localStorage.getItem("kanaTypingVoice:"+S.mode);}catch(e){}
+  try{remembered=localStorage.getItem("kanaTypingVoice:"+visibleModeId(S.mode));}catch(e){}
   // "google" from older versions maps to internal (Google TTS removed).
   sel.value=remembered==="none"?"none":"internal";
   if(speakOnChange&&prev&&sel.value!==prev&&S.active&&!S.interstitial)speakPrompt();
 }
 function migrateLegacyStorage(){
-  // Carry the removed ja_kana mode's saved data into ja_romaji:
-  // highscores from both old modes merge into one top-5, and the
-  // per-mode voice choice is kept if ja_romaji has none of its own.
+  // Carry removed/merged modes' saved data over: ja_kana into
+  // ja_romaji, and the two old Chinese modes (zh_pinyin/zh_zhuyin)
+  // into the unified 中国語 ("zh"). Highscores from both sides
+  // merge into one top-5; a per-mode voice choice is kept if the
+  // unified key has none of its own.
   try{
     const storeKey="kanaTypingHighscores";
     const all=JSON.parse(localStorage.getItem(storeKey)||"{}");
-    if(all&&typeof all==="object"&&Array.isArray(all.ja_kana)){
+    if(all&&typeof all==="object"){
       const valid=rows=>(Array.isArray(rows)?rows:[])
         .filter(r=>r&&typeof r.score==="number"&&isFinite(r.score));
-      all.ja_romaji=[...valid(all.ja_romaji),...valid(all.ja_kana)]
-        .sort((a,b)=>b.score-a.score).slice(0,5);
-      delete all.ja_kana;
-      localStorage.setItem(storeKey,JSON.stringify(all));
+      let changed=false;
+      if(Array.isArray(all.ja_kana)){
+        all.ja_romaji=[...valid(all.ja_romaji),...valid(all.ja_kana)]
+          .sort((a,b)=>b.score-a.score).slice(0,5);
+        delete all.ja_kana;changed=true;
+      }
+      if(Array.isArray(all.zh_pinyin)||Array.isArray(all.zh_zhuyin)){
+        all.zh=[...valid(all.zh),...valid(all.zh_pinyin),
+          ...valid(all.zh_zhuyin)]
+          .sort((a,b)=>b.score-a.score).slice(0,5);
+        delete all.zh_pinyin;delete all.zh_zhuyin;changed=true;
+      }
+      if(changed)localStorage.setItem(storeKey,JSON.stringify(all));
     }
   }catch(e){}
   try{
@@ -2798,6 +2839,18 @@ function migrateLegacyStorage(){
       if(old!==null)localStorage.setItem("kanaTypingVoice:ja_romaji",old);
     }
     localStorage.removeItem("kanaTypingVoice:ja_kana");
+    if(localStorage.getItem("kanaTypingVoice:zh")===null){
+      // Prefer the last-used script's choice when both exist.
+      const script=localStorage.getItem("kanaTypingZhScript");
+      const order=ZH_SCRIPTS.includes(script)
+        ?[script,...ZH_SCRIPTS.filter(x=>x!==script)]:ZH_SCRIPTS;
+      for(const id of order){
+        const old=localStorage.getItem("kanaTypingVoice:"+id);
+        if(old!==null){localStorage.setItem("kanaTypingVoice:zh",old);break;}
+      }
+    }
+    localStorage.removeItem("kanaTypingVoice:zh_pinyin");
+    localStorage.removeItem("kanaTypingVoice:zh_zhuyin");
   }catch(e){}
 }
 // Sub-keyboard select, separate from the mode choice. Its meaning
@@ -2841,9 +2894,9 @@ function selectZhScript(target){
   }
   // Finished (result showing) or no phrase loaded: switch the
   // mode and show its preview, like a manual mode change.
-  S.mode=target;
-  const modeSel=$("modeSel");if(modeSel)modeSel.value=target;
-  try{localStorage.setItem("kanaTypingMode",target);}catch(e){}
+  S.mode=target;S.zhScript=target;
+  const modeSel=$("modeSel");if(modeSel)modeSel.value="zh";
+  saveModeChoice();
   S.generation++;
   S.active=false;S.finished=false;S.interstitial=false;
   S.qIndex=0;S.completedLines=0;S.completedChars=0;S.errors=0;
@@ -2896,17 +2949,25 @@ function initControls(){
   }
   // Restore the saved mode; a legacy ja_kana (or anything unknown)
   // falls back to the merged Japanese mode instead of breaking.
+  // Chinese restores the last-used script: from kanaTypingZhScript,
+  // or from a legacy saved zh_pinyin/zh_zhuyin mode id itself.
   try{
-    S.mode=normalizeModeId(localStorage.getItem("kanaTypingMode"));
-    localStorage.setItem("kanaTypingMode",S.mode); // rewrite legacy id
-  }catch(e){S.mode="ja_romaji";}
+    const savedMode=localStorage.getItem("kanaTypingMode");
+    const savedScript=localStorage.getItem("kanaTypingZhScript");
+    S.zhScript=ZH_SCRIPTS.includes(savedScript)?savedScript
+      :(isZhMode(savedMode)?savedMode:"zh_pinyin");
+    S.mode=normalizeModeId(savedMode);
+    if(isZhMode(S.mode))S.zhScript=S.mode;
+    saveModeChoice(); // rewrite legacy ids in unified form
+  }catch(e){S.mode="ja_romaji";S.zhScript="zh_pinyin";}
   const modeSel=$("modeSel");
-  modeSel.innerHTML=MODES.map(m=>`<option value="${m.id}">${m.label}</option>`).join("");
-  modeSel.value=S.mode;
+  modeSel.innerHTML=MODE_OPTIONS.map(m=>`<option value="${m.id}">${m.label}</option>`).join("");
+  modeSel.value=visibleModeId(S.mode);
   modeSel.addEventListener("change",()=>{
     S.mode=normalizeModeId(modeSel.value);
-    modeSel.value=S.mode;
-    try{localStorage.setItem("kanaTypingMode",S.mode);}catch(e){}
+    if(isZhMode(S.mode))S.zhScript=S.mode;
+    modeSel.value=visibleModeId(S.mode);
+    saveModeChoice();
     // Drop every trace of the previous mode: pending question timer,
     // IME composition, typed text and the result overlay included.
     S.generation++;
@@ -2932,7 +2993,7 @@ function initControls(){
     loadQuestion(false);updateCombo();
   });
   $("voiceSel").addEventListener("change",()=>{
-    try{localStorage.setItem("kanaTypingVoice:"+S.mode,voiceSource());}catch(e){}
+    try{localStorage.setItem("kanaTypingVoice:"+visibleModeId(S.mode),voiceSource());}catch(e){}
     stopVoice();
     if(S.active&&!S.interstitial)speakPrompt();
     if(S.active)focusInput();
