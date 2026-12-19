@@ -261,23 +261,31 @@ body.buttons-mode #inputShell{height:40px}
   body.buttons-mode .kbKey.flick .kbMain{font-size:15px}
   body.buttons-mode .kbFlick{font-size:9px}
 }
-/* bottom controls */
-#controls{flex:none; display:flex; gap:8px; justify-content:center;
-  align-items:flex-end; flex-wrap:nowrap; width:100%}
-.ctl{display:flex; flex-direction:column; gap:2px; flex:1 1 0; min-width:0}
-.ctl label{font-size:10px; font-weight:700; color:rgba(238,244,238,.9)}
-.ctl select{height:36px; width:100%; min-width:0; border-radius:7px; font-size:13px;
-  background:rgba(17,22,19,.88); color:#f0f6f0;
-  border:1px solid rgba(220,232,222,.4); padding:0 6px}
+/* bottom controls: just the settings button now; the five
+   pull-downs (mode / sub-keyboard / input method / voice / rate)
+   live in the settings dialog, stacked vertically, because five
+   across the bottom had become too cramped to read or tap. */
+#controls{flex:none; display:flex; justify-content:center; width:100%}
+#settingsBtn{width:min(320px,100%)}
+#settingsOverlay{position:fixed; inset:0; background:rgba(8,12,9,.55);
+  display:none; align-items:flex-start; justify-content:center; z-index:11;
+  padding:calc(var(--safe-t) + 24px) 14px calc(var(--safe-b) + 14px)}
+#settingsOverlay.show{display:flex}
+#settingsCard{position:relative; width:min(480px,96vw);
+  max-height:calc(100dvh - var(--safe-t) - var(--safe-b) - 38px);
+  overflow-y:auto; background:#19251e; color:#f0f6f0; border:0;
+  border-radius:18px; padding:18px; animation:resultIn .26s ease}
+#settingsCard h2{margin:0 64px 14px 0; font-size:22px}
+#settingsClose{position:absolute; top:14px; right:14px; width:52px;
+  height:52px; border-radius:12px; border:0; background:#27362b;
+  color:#fff; font-size:24px; line-height:1; touch-action:manipulation}
+.ctl{display:flex; flex-direction:column; gap:4px; margin-bottom:14px}
+.ctl:last-child{margin-bottom:2px}
+.ctl label{font-size:13px; font-weight:700; color:rgba(238,244,238,.92)}
+.ctl select{height:46px; width:100%; min-width:0; border-radius:9px;
+  font-size:16px; background:rgba(17,22,19,.88); color:#f0f6f0;
+  border:1px solid rgba(220,232,222,.4); padding:0 10px}
 .ctl select:disabled{opacity:.4}
-/* Five controls now (mode / sub-keyboard / input method / voice /
-   rate): give the ones with long option labels a little more room. */
-#controls{gap:6px}
-.ctl label{font-size:9px;white-space:nowrap;overflow:hidden}
-#controls .ctl:nth-child(1){flex-grow:1.35}
-#controls .ctl:nth-child(2){flex-grow:1.25}
-#controls .ctl:nth-child(4){flex-grow:1.15}
-#controls .ctl:nth-child(5){flex-grow:.75}
 /* result */
 #resultOverlay{position:fixed; inset:0; background:rgba(8,12,9,.55);
   display:none; align-items:flex-start; justify-content:center; z-index:10;
@@ -359,8 +367,6 @@ body.kb-open .kbFlick.fr{right:2px}
 body.kb-open .kbFlick.fu{top:1px}
 body.kb-open .kbFlick.fd{bottom:1px}
 body.kb-open #spacer{flex:0 0 2px}
-body.kb-open .ctl label{display:none}
-body.kb-open .ctl select{height:30px;font-size:12px}
 body.kb-open #resultChar{width:100px;height:100px}
 /* Screen-button mode in a short landscape viewport also gets
    kb-open (height-based), but its keys must stay tappable: these
@@ -405,6 +411,25 @@ body.kb-open #resultChar{width:100px;height:100px}
   <div id="keyboardView" role="group" aria-label="キーボード表示（タップ入力可）"></div>
   <div id="spacer"></div>
   <div id="controls">
+    <button class="btn" id="settingsBtn" aria-haspopup="dialog">設定</button>
+  </div>
+</main>
+<div id="resultOverlay">
+  <div id="resultCard">
+    <button id="resultClose" aria-label="閉じる">×</button>
+    <h2 id="resultTitle"></h2>
+    <div id="resultSub"></div>
+    <div id="resultBody">
+      <div id="scoreBox"><h3>ハイスコア</h3><div id="scoreRows"></div></div>
+      <div id="metrics"></div>
+    </div>
+    <img id="resultChar" src="assets/gif/Butter-High.gif" alt="">
+  </div>
+</div>
+<div id="settingsOverlay" role="dialog" aria-modal="true" aria-label="設定">
+  <div id="settingsCard">
+    <button id="settingsClose" aria-label="閉じる">×</button>
+    <h2>設定</h2>
     <div class="ctl"><label for="modeSel">言語・モード</label>
       <select id="modeSel"></select></div>
     <div class="ctl"><label for="jaKbSel" id="jaKbLabel">日本語キーボード</label>
@@ -418,18 +443,6 @@ body.kb-open #resultChar{width:100px;height:100px}
       <select id="voiceSel" title="対象言語の文の後に日本語訳を読み上げます"></select></div>
     <div class="ctl"><label for="rateSel">読み上げ速度</label>
       <select id="rateSel"></select></div>
-  </div>
-</main>
-<div id="resultOverlay">
-  <div id="resultCard">
-    <button id="resultClose" aria-label="閉じる">×</button>
-    <h2 id="resultTitle"></h2>
-    <div id="resultSub"></div>
-    <div id="resultBody">
-      <div id="scoreBox"><h3>ハイスコア</h3><div id="scoreRows"></div></div>
-      <div id="metrics"></div>
-    </div>
-    <img id="resultChar" src="assets/gif/Butter-High.gif" alt="">
   </div>
 </div>
 <script>
@@ -550,6 +563,7 @@ const S={
   koRaw:"",koExpected:[],koUnitEnds:[],koInputJamo:[],koMatched:0,
   koPendingWrong:0,tapJaPending:null,tapFeeding:0,preferTapKeyboard:false,
   keyAnimSegment:"",keyAnimSuppress:0,promptScrollInstant:true,
+  settingsOpen:false,settingsOpenedAt:0,
 };
 const modeDef=()=>MODES.find(m=>m.id===S.mode);
 const curPhrase=()=>S.session[S.qIndex]||null;
@@ -1282,6 +1296,7 @@ function focusInput(force=false){
   if(S.inputMethod==="buttons")return;
   if(S.preferTapKeyboard&&!force)return;
   if($("resultOverlay").classList.contains("show"))return;
+  if(S.settingsOpen)return; // never reopen the keyboard behind settings
   const el=inputEl();
   el.focus({preventScroll:true});
   try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}
@@ -3088,7 +3103,7 @@ function loadQuestion(speak=true){
   updateInputAttrs();
   S.promptScrollInstant=true; // new question: start centred, no glide
   renderAll();
-  if(speak&&S.active)speakPrompt();
+  if(speak&&S.active&&!S.settingsOpen)speakPrompt();
   if(S.active){
     focusInput();
     if(S.pending){const pending=S.pending;S.pending="";feedString(pending);}
@@ -3304,6 +3319,7 @@ function finishGame(endedEarly){
 // alternatives kept in the variants). This only covers keys pressed
 // while focus is elsewhere.
 document.addEventListener("keydown",ev=>{
+  if(S.settingsOpen&&ev.key==="Escape"){closeSettings();return;}
   if(ev.ctrlKey||ev.metaKey||ev.altKey||ev.isComposing)return;
   const target=ev.target;
   const inField=(target.classList&&target.classList.contains("nativeInput"))||target.tagName==="SELECT"
@@ -3332,7 +3348,7 @@ function refreshVoiceOptions(speakOnChange=true){
   try{remembered=localStorage.getItem("kanaTypingVoice:"+visibleModeId(S.mode));}catch(e){}
   // "google" from older versions maps to internal (Google TTS removed).
   sel.value=remembered==="none"?"none":"internal";
-  if(speakOnChange&&prev&&sel.value!==prev&&S.active&&!S.interstitial)speakPrompt();
+  if(speakOnChange&&prev&&sel.value!==prev&&S.active&&!S.interstitial&&!S.settingsOpen)speakPrompt();
 }
 function migrateLegacyStorage(){
   // Carry removed/merged modes' saved data over: ja_kana into
@@ -3442,6 +3458,33 @@ function selectZhScript(target){
   refreshJaKeyboardSelect();
   loadQuestion(false);updateCombo();
 }
+// ---- settings dialog ----
+// The five pull-downs live here instead of across the bottom of
+// the game screen. Opening pauses the game clock (startedAt is
+// shifted by the time spent in the dialog, so input speed is not
+// penalised), stops the voice, and blurs the field so the native
+// keyboard closes; closing restores focus per the input method.
+// Changes inside apply immediately, exactly as the bottom
+// pull-downs did; a mode change resets the game as before, which
+// also cancels the clock pause (nothing is running any more).
+function openSettings(){
+  if(S.settingsOpen)return;
+  S.settingsOpen=true;
+  S.settingsOpenedAt=(S.active&&!S.finished)?performance.now():0;
+  stopVoice();
+  const el=document.activeElement;
+  if(el&&el.classList&&el.classList.contains("nativeInput"))el.blur();
+  $("settingsOverlay").classList.add("show");
+}
+function closeSettings(){
+  if(!S.settingsOpen)return;
+  S.settingsOpen=false;
+  $("settingsOverlay").classList.remove("show");
+  if(S.settingsOpenedAt&&S.active&&!S.finished)
+    S.startedAt+=performance.now()-S.settingsOpenedAt;
+  S.settingsOpenedAt=0;
+  if(S.active)focusInput();
+}
 function initControls(){
   migrateLegacyStorage();
   try{
@@ -3527,7 +3570,7 @@ function initControls(){
   $("voiceSel").addEventListener("change",()=>{
     try{localStorage.setItem("kanaTypingVoice:"+visibleModeId(S.mode),voiceSource());}catch(e){}
     stopVoice();
-    if(S.active&&!S.interstitial)speakPrompt();
+    if(S.active&&!S.interstitial&&!S.settingsOpen)speakPrompt();
     if(S.active)focusInput();
   });
   const rateSel=$("rateSel");
@@ -3540,9 +3583,13 @@ function initControls(){
   rateSel.addEventListener("change",()=>{
     try{localStorage.setItem("kanaTypingRate",rateSel.value);}catch(e){}
     stopVoice();
-    if(S.active&&!S.interstitial)speakPrompt();
+    if(S.active&&!S.interstitial&&!S.settingsOpen)speakPrompt();
     if(S.active)focusInput();
   });
+  $("settingsBtn").addEventListener("click",openSettings);
+  $("settingsClose").addEventListener("click",closeSettings);
+  $("settingsOverlay").addEventListener("click",ev=>{
+    if(ev.target===$("settingsOverlay"))closeSettings();});
   $("startBtn").addEventListener("click",()=>{unlockAudio();startGame();});
   $("endBtn").addEventListener("click",()=>finishGame(true));
   $("resultClose").addEventListener("click",()=>{
