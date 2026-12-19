@@ -141,13 +141,16 @@ button{font-family:inherit; cursor:pointer}
   background:rgba(13,17,14,.55); border:1px solid rgba(220,232,222,.28);
   border-radius:4px; font-size:11px; font-weight:700; line-height:1;
   color:rgba(238,244,238,.88)}
-/* Home-position keys (F/J positions) stand out a little: brighter
-   face plus a small bump bar along the bottom edge, like the nub
-   on a real F/J key. The next-key and mistake highlights below
-   override the face colour, so they never fight with this. */
-.kbKey.home{background:rgba(220,232,222,.24);
-  border-color:rgba(220,232,222,.55); color:#fff;
-  box-shadow:inset 0 -3px 0 rgba(255,208,155,.9)}
+/* Home-position keys (F/J positions) are marked only faintly:
+   a face just slightly lighter than the other keys, a barely
+   stronger border, and a thin, translucent bump bar along the
+   bottom edge, like the nub on a real F/J key. Noticeable if
+   you look for it, quiet otherwise. The next-key and mistake
+   highlights below override the face colour, so they never
+   fight with this. */
+.kbKey.home{background:rgba(52,66,57,.55);
+  border-color:rgba(220,232,222,.38);
+  box-shadow:inset 0 -2px 0 rgba(255,208,155,.35)}
 .kbKey.next{background:#965123; border-color:#ffd09b; color:#fff;
   box-shadow:0 0 0 1px #ffd09b,0 2px 6px rgba(0,0,0,.45)}
 /* After a mistake the correct key turns light blue (水色) instead
