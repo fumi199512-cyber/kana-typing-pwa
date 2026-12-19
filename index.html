@@ -395,6 +395,7 @@ const S={
   startedAt:0,groggyUntil:0,generation:0,comboTimer:0,
   reading:[],sentenceMap:null,history:[],composing:false,pending:"",lastInputValue:"",
   compBase:"",compRawBase:"",compSegment:"",compFed:"",compGen:"",compHistoryLen:0,
+  compFedHist:{},silentFeed:0,
   enterAfterComposition:false,enterTimer:0,suppressCompositionEnd:false,
   lastEnterKeydownAt:0,lastEnterBeforeInputAt:0,
   koRaw:"",koExpected:[],koUnitEnds:[],koInputJamo:[],koMatched:0,
@@ -715,9 +716,14 @@ function transformUnits(d){
     units=d.u.map(([text,variants])=>{
       const vs=[...new Set(variants.map(strip))];
       // ü syllables are stored as lv (lu also accepted); a keyboard
-      // that actually produces ü (long-press u) must work too.
+      // that actually produces ü (long-press u) must work too, and
+      // lüe/nüe is the spelling many IMEs accept for 慮/旅.
       const extra=vs.filter(v=>v.includes("v"))
-        .map(v=>v.replace(/v/g,"ü"));
+        .flatMap(v=>[v.replace(/v/g,"ü"),v.replace(/v/g,"ue"),
+          v.replace(/v/g,"üe")]);
+      // 儿 as a suffix is stored as bare "r" (一会儿 = yi hui r);
+      // typing the full "er" is equally correct pinyin.
+      if(vs.includes("r"))extra.push("er");
       // The hanzi itself is also accepted (as in zh_zhuyin): tapping
       // the IME candidate commits hanzi, not the pinyin letters.
       return [text,[...new Set([...vs,...extra,text])]];
@@ -1155,7 +1161,55 @@ function compositionSegment(el,ev){
   if(ev&&typeof ev.data==="string")return ev.data;
   return S.compSegment;
 }
-function feedStablePrefix(segment){
+// Chinese IMEs insert syllable separators into the composition
+// text -- a space or an apostrophe between syllables ("ni hao",
+// "xi'an") -- sometimes retroactively, rewriting text that was
+// already fed ("nih" -> "ni h"). The separators are not keystrokes
+// the player chose and must never count as mistakes, so strip them
+// from the segment before judging; that also keeps the segment a
+// pure append/delete stream instead of a rewrite that stalls
+// feeding and then re-feeds the whole segment at commit time
+// (duplicate letters = phantom mistakes for correct input).
+function normalizeCompSegment(segment){
+  const s=String(segment||"");
+  if(S.mode==="zh_pinyin")return s.replace(/[ '’‘`　]/g,"");
+  if(S.mode==="zh_zhuyin")return s.replace(/[ 　]/g,"");
+  return s;
+}
+// Roll history back to a target length. undoChar() refuses while
+// interstitial/finished, so a bare while loop can spin forever
+// (candidate commit arriving after the pinyin already completed
+// the sentence did exactly that); stop if no progress is made.
+function rollbackHistory(target){
+  while(S.history.length>target){
+    const n=S.history.length;
+    undoChar();
+    if(S.history.length===n)break;
+  }
+}
+// Re-feed text whose keystrokes were already judged once (an IME
+// rewrite of the composition): judging must move to the new text
+// without counting the same keystrokes again -- no second mistake
+// for a letter already counted, no combo/key-count inflation.
+function feedStringSilent(str){
+  S.silentFeed++;
+  try{feedString(str);}finally{S.silentFeed--;}
+}
+function feedStablePrefix(rawSegment){
+  const segment=normalizeCompSegment(rawSegment);
+  // A composition that started in a previous question (the pinyin
+  // completed the sentence before the player tapped the candidate,
+  // and the next question has already loaded) must not feed its
+  // remainder/commit into the new question as phantom mistakes.
+  if(S.compGen&&S.compGen!==compGenKey())return;
+  if(S.interstitial){
+    // Sentence already complete: anything still arriving from this
+    // composition is the commit of the finished sentence, not the
+    // start of the next one. Track it so compositionend finds
+    // nothing left to feed, but never queue it as pending input.
+    S.compSegment=segment;S.compFed=segment;
+    return;
+  }
   S.compSegment=segment;
   const chars=[...segment];
   // Pinyin/zhuyin composition characters are exact keystrokes
@@ -1185,14 +1239,41 @@ function feedStablePrefix(segment){
     const fresh=stable.slice(S.compFed.length);
     S.compFed=stable;
     feedString(fresh);
+    S.compFedHist[[...stable].length]=S.history.length;
   }else if(S.compFed.startsWith(stable)){
-    // User deleted back into already-fed text: undo the difference.
+    // User deleted back into already-fed text. Undo only the
+    // history entries those characters actually created: a deleted
+    // character that was ignored (stray space, 。) or counted as a
+    // mistake pushed no history, and undoing a fixed count would
+    // eat a correct letter before it -- after which retyping the
+    // correct letter missed. compFedHist remembers the history
+    // length at each fed segment length.
+    const stableLen=[...stable].length;
     const extra=[...S.compFed.slice(stable.length)].length;
+    const target=S.compFedHist[stableLen]
+      ??Math.max(S.compHistoryLen,S.history.length-extra);
     S.compFed=stable;
-    for(let i=0;i<extra;i++)undoChar();
+    rollbackHistory(target);
+    S.compFedHist[stableLen]=S.history.length;
+  }else if(exact||S.mode==="en"||S.mode==="ru"){
+    // The IME rewrote already-fed text (autocorrect, fuzzy-pinyin
+    // correction, separator insertion the strip above did not
+    // cover). Leaving the fed text as-is stalled feeding for the
+    // rest of the composition, and compositionend then re-fed the
+    // whole segment on top -- correct input counted as mistakes.
+    // Reconcile now: roll back to the composition start and
+    // silently re-feed the rewritten text (its keystrokes were
+    // already judged once). Japanese keeps the old behaviour:
+    // a rewrite there is usually a conversion preview (kana ->
+    // kanji), which must not be judged as typed text.
+    rollbackHistory(S.compHistoryLen);
+    S.compFed=stable;
+    S.compFedHist={0:S.compHistoryLen};
+    feedStringSilent(stable);
+    S.compFedHist[[...stable].length]=S.history.length;
   }
-  // Otherwise the IME rewrote the stable prefix (autocorrect etc.):
-  // leave the fed text as-is; compositionend reconciles the rest.
+  // Otherwise (Japanese conversion preview etc.) leave the fed
+  // text as-is; compositionend reconciles the rest.
   if(S.active&&!S.finished)renderAll();
 }
 // ---- tentative guide state ----
@@ -1283,6 +1364,7 @@ function beginComposition(el,fieldBase){
   S.compHistoryLen=S.history?S.history.length:0;
   S.compRawBase=S.mode==="ko"?S.koRaw:S.typed;
   S.compSegment="";S.compFed="";
+  S.compFedHist={0:S.compHistoryLen};
 }
 function finishComposition(el,ev){
   const shouldEnter=S.enterAfterComposition;
@@ -1292,19 +1374,28 @@ function finishComposition(el,ev){
     const segment=compositionSegment(el,ev);
     const base=S.compRawBase;
     S.composing=false;
-    S.compBase="";S.compRawBase="";S.compSegment="";S.compFed="";S.compGen="";
+    S.compBase="";S.compRawBase="";S.compSegment="";S.compFed="";S.compGen="";S.compFedHist={};
     if(!stale)koSetRaw(koJoinRaw(base,segment));
     syncInputValue();
-    if(shouldEnter)pressEnter(el,true);
+    if(shouldEnter&&!stale)pressEnter(el,true);
     return;
   }
-  const fromValue=compositionSegment(el,ev);
-  const data=ev&&typeof ev.data==="string"?ev.data:"";
+  const fromValue=normalizeCompSegment(compositionSegment(el,ev));
+  const data=normalizeCompSegment(
+    ev&&typeof ev.data==="string"?ev.data:"");
   let segment=fromValue;
   if(data&&data.startsWith(S.compFed)&&data.length>segment.length)
     segment=data;
+  const stale=S.compGen&&S.compGen!==compGenKey();
   S.composing=false;
-  if((S.mode==="zh_pinyin"||S.mode==="zh_zhuyin")&&segment
+  if(stale||S.interstitial){
+    // This commit belongs to a sentence that is already complete
+    // (the pinyin/zhuyin finished it before the candidate was
+    // tapped): feeding the hanzi now would count it as mistakes
+    // in the next question (or queue it as pending input), and
+    // rolling history back while interstitial cannot progress.
+    // The sentence is done; drop the commit entirely.
+  }else if((S.mode==="zh_pinyin"||S.mode==="zh_zhuyin")&&segment
     &&/[\u3400-\u9fff]/.test(segment)
     &&!segment.startsWith(S.compFed)){
     // IME candidate tapped: the composition already fed as a stable
@@ -1316,17 +1407,26 @@ function finishComposition(el,ev){
     // (zhuyin had the same trap as pinyin: hanzi confirmation is
     // accepted, but the already-fed zhuyin prefix stayed
     // and the hanzi then missed on top of it.)
-    while(S.history.length>S.compHistoryLen)undoChar();
+    rollbackHistory(S.compHistoryLen);
     feedString(segment);
   }else if(segment.startsWith(S.compFed)){
     feedString(segment.slice(S.compFed.length));
+  }else if(S.mode==="zh_pinyin"||S.mode==="zh_zhuyin"
+    ||S.mode==="en"||S.mode==="ru"){
+    // The committed text rewrites what was fed (separator or
+    // autocorrect rewrite, or the composition was deleted back to
+    // empty). Reconcile silently instead of feeding the whole
+    // segment on top of the already-judged keystrokes, which
+    // duplicated letters and counted correct input as mistakes.
+    rollbackHistory(S.compHistoryLen);
+    feedStringSilent(segment);
   }else if(data&&data!==S.compFed){
     // ev.data is a fresh final syllable not covered by the fed prefix.
     feedString(data);
   }
-  S.compBase="";S.compRawBase="";S.compSegment="";S.compFed="";S.compGen="";
+  S.compBase="";S.compRawBase="";S.compSegment="";S.compFed="";S.compGen="";S.compFedHist={};
   syncInputValue();
-  if(shouldEnter)pressEnter(el,true);
+  if(shouldEnter&&!stale)pressEnter(el,true);
 }
 // ---- return key (placeholder send) ----
 // ○〇～ are sent with Enter/Return (space is only a fallback). The
@@ -1426,11 +1526,14 @@ function attachInputHandlers(el){
       pressEnter(el,false,"beforeinput");
       return;
     }
-    if(type==="insertReplacementText"&&modeDef().noConvert){
+    if(type==="insertReplacementText"&&modeDef().noConvert
+      &&!S.composing&&!ev.isComposing){
       // Autocorrect/predictive replacement in a no-conversion mode:
-      // refuse it so the typed letters stand as pressed. (Candidate
-      // commits during composition arrive as compositionend, not
-      // this, and stay accepted as a fallback.)
+      // refuse it so the typed letters stand as pressed. During
+      // composition the IME owns the text, though: some IMEs report
+      // the candidate commit itself as a replacement of the
+      // composition range, and cancelling that can break the commit
+      // (finishComposition reconciles the result either way).
       ev.preventDefault();return;
     }
     if(S.composing||ev.isComposing
@@ -1462,7 +1565,16 @@ function attachInputHandlers(el){
     if(value.startsWith(last))feedString(value.slice(last.length));
     else if(last.startsWith(value)){
       for(let i=0;i<last.length-value.length;i++)undoChar();
-    }else feedString(value);
+    }else{
+      // The value was rewritten (autocorrect, separator insertion):
+      // undo back to the common prefix and feed only the new
+      // suffix. Feeding the whole value on top duplicated the
+      // already-judged letters as phantom mistakes.
+      let i=0;
+      while(i<last.length&&i<value.length&&last[i]===value[i])i++;
+      for(let j=0;j<last.length-i;j++)undoChar();
+      feedString(value.slice(i));
+    }
     syncInputValue();
   });
 }
@@ -1959,6 +2071,17 @@ function normalizeTypedChar(raw){
   if(raw==="。"||raw==="｡"
     ||(raw==="．"&&(S.mode.startsWith("ja_")||S.mode.startsWith("zh_"))))
     return null;
+  // Pinyin syllable separators: Chinese IMEs insert an apostrophe
+  // between syllables (xi'an) and players may type one manually.
+  // It is not part of any expected syllable, so ignore it instead
+  // of counting a mistake. (English keeps its apostrophes.)
+  if(S.mode==="zh_pinyin"&&["'","’","‘","`","·"].includes(raw))
+    return null;
+  // No zh sentence expects a halfwidth period (。 is dropped from
+  // judging), so one can only be the double-space-to-period
+  // shortcut firing between syllable spaces, or a 。 substitute:
+  // ignore it rather than counting a mistake.
+  if(S.mode.startsWith("zh_")&&raw===".")return null;
   // Fullwidth letters/digits (keyboard left in fullwidth mode) and
   // wide spaces (U+3000/U+00A0) mean their halfwidth equivalents.
   // Fullwidth punctuation is left alone: aliases/ignores above and
@@ -2020,16 +2143,21 @@ function typeChar(raw){
       // en/ko/ru keep spacing as content, so extra spaces still err.
       if(norm===" "&&(S.mode.startsWith("ja_")||S.mode.startsWith("zh_")))
         return;
-      addError(ch);return;
+      // Silent re-feed of an IME rewrite: these keystrokes were
+      // already judged once, so do not count them again.
+      if(!S.silentFeed)addError(ch);
+      return;
     }
   }
   S.history.push(snap);
-  S.keyCount++;S.combo++;S.maxCombo=Math.max(S.maxCombo,S.combo);
-  updateCombo(S.combo%10===0);
-  if(performance.now()<S.groggyUntil||$("runner").src.includes("Groggy"))
-    setRunner("move");
-  playSe("ok");
-  hideKeyBubble();
+  if(!S.silentFeed){
+    S.keyCount++;S.combo++;S.maxCombo=Math.max(S.maxCombo,S.combo);
+    updateCombo(S.combo%10===0);
+    if(performance.now()<S.groggyUntil||$("runner").src.includes("Groggy"))
+      setRunner("move");
+    playSe("ok");
+    hideKeyBubble();
+  }
   S.typed+=ch;
   const shell=$("inputShell");
   shell.classList.add("flash-ok");
@@ -2226,7 +2354,7 @@ function initControls(){
     S.qIndex=0;S.completedLines=0;S.completedChars=0;S.errors=0;
     S.keyCount=0;S.combo=0;S.maxCombo=0;S.pending="";S.typed="";
     S.history=[];S.composing=false;S.lastInputValue="";
-    S.compBase="";S.compRawBase="";S.compSegment="";S.compFed="";S.compGen="";
+    S.compBase="";S.compRawBase="";S.compSegment="";S.compFed="";S.compGen="";S.compFedHist={};
     S.enterAfterComposition=false;clearTimeout(S.enterTimer);
     S.suppressCompositionEnd=false;
     S.koRaw="";S.koExpected=[];S.koUnitEnds=[];S.koInputJamo=[];
