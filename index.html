@@ -126,11 +126,15 @@ button{font-family:inherit; cursor:pointer}
   background:rgba(20,26,22,.72)}
 .btn.primary{background:rgba(200,40,40,.45)}
 .btn:disabled{opacity:.45}
-/* Small on-screen keyboard view (display only, revived at a small
-   size; input itself stays on the native keyboard). pointer-events
-   none so it can never steal focus from the native keyboard. */
+/* Small on-screen keyboard view. It shows the next key to press
+   and its keys can also be tapped (or flicked/swiped, for the
+   Japanese tenkey and shifted symbols) to type. Tap handling uses
+   pointerdown+preventDefault, so tapping a key never steals focus
+   from the native keyboard. */
 #keyboardView{flex:none; width:min(680px,100%); margin:0 auto;
-  display:flex; flex-direction:column; gap:2px; pointer-events:none}
+  display:flex; flex-direction:column; gap:2px;
+  touch-action:none; user-select:none; -webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent}
 /* Japanese flick (tenkey) display: only 3 columns, so keep it
    narrow like a phone tenkey instead of stretching full width.
    The kana keys also show their flick characters (left/up/right/
@@ -148,6 +152,7 @@ button{font-family:inherit; cursor:pointer}
 .kbFlick.fd{bottom:2px;left:50%;transform:translateX(-50%)}
 .kbRow{display:flex; gap:2px; justify-content:center}
 .kbKey{position:relative; flex:1 1 0; min-width:0; height:21px; display:flex;
+  cursor:pointer;
   align-items:center; justify-content:center;
   background:rgba(13,17,14,.55); border:1px solid rgba(220,232,222,.28);
   border-radius:4px; font-size:11px; font-weight:700; line-height:1;
@@ -169,6 +174,7 @@ button{font-family:inherit; cursor:pointer}
    up (until the right key is pressed or 3s pass). */
 .kbKey.miss{background:#8fd3f4; border-color:#e3f5ff; color:#0d3348;
   box-shadow:0 0 0 1px #e3f5ff,0 2px 6px rgba(0,0,0,.45)}
+.kbKey.pressed{filter:brightness(1.7)}
 /* bottom controls */
 #controls{flex:none; display:flex; gap:8px; justify-content:center;
   align-items:flex-end; flex-wrap:nowrap; width:100%}
@@ -288,13 +294,13 @@ body.kb-open #resultChar{width:100px;height:100px}
     <button class="btn" id="endBtn" hidden>途中終了して結果を見る</button>
     <button class="btn primary" id="startBtn">ゲームをスタート</button>
   </div>
-  <div id="keyboardView" aria-hidden="true"></div>
+  <div id="keyboardView" role="group" aria-label="キーボード表示（タップ入力可）"></div>
   <div id="spacer"></div>
   <div id="controls">
     <div class="ctl"><label for="modeSel">言語・モード</label>
       <select id="modeSel"></select></div>
     <div class="ctl"><label for="jaKbSel">日本語キーボード</label>
-      <select id="jaKbSel" title="日本語モードのキーボード表示（表示のみ）"></select></div>
+      <select id="jaKbSel" title="日本語モードのキーボード表示"></select></div>
     <div class="ctl"><label for="voiceSel">ボイス</label>
       <select id="voiceSel" title="対象言語の文の後に日本語訳を読み上げます"></select></div>
     <div class="ctl"><label for="rateSel">読み上げ速度</label>
@@ -399,7 +405,7 @@ const S={
   enterAfterComposition:false,enterTimer:0,suppressCompositionEnd:false,
   lastEnterKeydownAt:0,lastEnterBeforeInputAt:0,
   koRaw:"",koExpected:[],koUnitEnds:[],koInputJamo:[],koMatched:0,
-  koPendingWrong:0,
+  koPendingWrong:0,tapJaPending:null,tapFeeding:0,preferTapKeyboard:false,
 };
 const modeDef=()=>MODES.find(m=>m.id===S.mode);
 const curPhrase=()=>S.session[S.qIndex]||null;
@@ -1109,13 +1115,129 @@ function syncInputValue(){
   S.lastInputValue=el.value;
   try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}
 }
-function focusInput(){
+function focusInput(force=false){
+  if(S.preferTapKeyboard&&!force)return;
   if($("resultOverlay").classList.contains("show"))return;
   const el=inputEl();
   el.focus({preventScroll:true});
   try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}
 }
+// ---- Chinese simplified/traditional auto-switch ----
+// The two Chinese modes used to be switched only from the mode
+// select. Now the device keyboard itself is the switch: typing a
+// zhuyin symbol in simplified (pinyin) mode switches to traditional
+// (zhuyin) mode, and typing a Latin letter in traditional mode
+// switches back to simplified -- same phrase, same question, and
+// the confirmed-unit position carries over (the two modes' units
+// align one-to-one in all 581 phrases; only the half-typed syllable
+// is discarded, since the new keystroke starts it afresh in the new
+// system). A committed hanzi that matches the other mode's current
+// unit but not this mode's (這 vs 这) also switches, which covers
+// candidate commits from the other keyboard. Guards against false
+// switches: only while the current unit is a hanzi, so the Latin
+// letters of Wi-Fi / OK, punctuation and ○〇～ placeholders never
+// trigger it; digits never trigger it (zhuyin tone keys); a hanzi
+// spelled the same in both scripts does not trigger it. Manual
+// mode-select switching still resets the game as before; this
+// automatic switch deliberately does not (errors/combo/score and
+// the question all continue, and the result/highscore are recorded
+// under whichever Chinese mode the game ends in). The prompt is
+// not re-read aloud mid-question; the next question uses the new
+// mode's voice.
+const ZHUYIN_CHARS=new Set([..."ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦˊˇˋ˙ˉ"]);
+function zhSwitchTarget(str){
+  if(S.mode!=="zh_pinyin"&&S.mode!=="zh_zhuyin")return null;
+  if(S.finished||S.interstitial||S.silentFeed||!S.input)return null;
+  const index=S.input.confirmed();
+  if(index>=S.units.length)return null;
+  const text=S.units[index][0];
+  if(!/[\u3400-\u9fff]/.test(text))return null; // Wi-Fi/OK/placeholder/punct
+  for(const ch of String(str||"")){
+    if(ch===" "||ch==="'"||ch==="’"||ch==="‘"||ch==="　")continue;
+    // A character that is a correct continuation in the current
+    // mode never switches: the O of OK right after a first-tone
+    // syllable (拉 typed ㄌㄚ, whose confirmed index still points
+    // at 拉 because ㄌㄚˉ is also open), and Dachen physical-key
+    // strokes in zhuyin mode (ji3 for 我), both stay put. A pinyin
+    // first letter essentially never coincides with the Dachen key
+    // of the same syllable, so real keyboard switches still fire.
+    const cont=S.input.states.some(st=>st.index<S.units.length
+      &&S.units[st.index][1].some(v=>v.startsWith(st.prefix+ch)
+        ||v.startsWith(st.prefix+ch.toLowerCase())));
+    if(cont)return null;
+    if(S.mode==="zh_pinyin"&&ZHUYIN_CHARS.has(ch))return "zh_zhuyin";
+    if(S.mode==="zh_zhuyin"&&/[A-Za-züÜāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/.test(ch))
+      return "zh_pinyin";
+    if(/[\u3400-\u9fff]/.test(ch)){
+      if(ch===text)return null;
+      const other=S.mode==="zh_pinyin"?"zh_zhuyin":"zh_pinyin";
+      const phrase=curPhrase();
+      if(!phrase)return null;
+      const keep=S.mode;S.mode=other;
+      let otherText=null;
+      try{otherText=transformUnits(phrase.modes[other]).units[index]?.[0];}
+      finally{S.mode=keep;}
+      return ch===otherText?other:null;
+    }
+    return null; // first meaningful char decides; no trigger
+  }
+  return null;
+}
+function switchZhMode(target){
+  const phrase=curPhrase();if(!phrase)return false;
+  const confirmed=S.input?S.input.confirmed():0;
+  S.mode=target;
+  const modeSel=$("modeSel");if(modeSel)modeSel.value=target;
+  try{localStorage.setItem("kanaTypingMode",target);}catch(e){}
+  // Invalidate any composition from the old field: its remaining
+  // updates/commit belong to the old keyboard and must not feed
+  // into the new mode (the handlers also ignore non-current
+  // fields). The triggering keystrokes themselves are re-fed by
+  // feedString right after this returns.
+  S.generation++;
+  S.composing=false;S.compGen="switched:"+S.generation;
+  S.compBase="";S.compRawBase="";S.compSegment="";S.compFed="";
+  S.compFedHist={};S.compHistoryLen=0;
+  S.enterAfterComposition=false;clearTimeout(S.enterTimer);
+  S.suppressCompositionEnd=false;
+  S.tapJaPending=null;S.pending="";
+  const d=curData();
+  const t=transformUnits(d);
+  S.units=t.units;S.reading=t.reading;S.sentenceMap=t.sentenceMap;
+  const at=Math.min(confirmed,S.units.length);
+  S.input=new InputState(S.units);
+  S.input.states=[{index:at,prefix:""}];
+  S.typed=S.units.slice(0,at).map(u=>u[0]).join("");
+  S.history=[]; // undo does not cross the switch
+  S.koRaw="";S.koExpected=[];S.koUnitEnds=[];S.koInputJamo=[];
+  S.koMatched=0;S.koPendingWrong=0;
+  ensureInputs();
+  for(const m of MODES)
+    inputEls[m.id].value=m.id===target?S.typed:"";
+  S.lastInputValue=S.typed;
+  hideKeyBubble();
+  refreshVoiceOptions(false);
+  refreshJaKeyboardSelect();
+  updateInputAttrs();
+  renderAll();
+  if(S.active)focusInput();
+  return true;
+}
 function feedString(str){
+  // A pending tapped kana (か held for a possible dakuten) is
+  // judged as-is before any non-tap input arrives.
+  if(S.tapJaPending&&!S.tapFeeding)flushTapJaPending();
+  const zhTarget=zhSwitchTarget(str);
+  if(zhTarget){
+    const wasActive=S.active;
+    if(switchZhMode(zhTarget)){
+      // Before the game starts the keystroke only switches the
+      // preview mode; it is not fed into a question.
+      if(!wasActive)return;
+      feedString(str);
+      return;
+    }
+  }
   if(S.mode==="ko"){
     if(!S.active||S.finished)return;
     if(S.interstitial){S.pending+=String(str||"");return;}
@@ -1367,6 +1489,7 @@ function beginComposition(el,fieldBase){
   S.compFedHist={0:S.compHistoryLen};
 }
 function finishComposition(el,ev){
+  if(inputEls[S.mode]&&el!==inputEls[S.mode])return;
   const shouldEnter=S.enterAfterComposition;
   S.enterAfterComposition=false;clearTimeout(S.enterTimer);
   if(S.mode==="ko"){
@@ -1483,10 +1606,12 @@ function pressEnter(el,fromComposition=false,source=""){
 }
 function attachInputHandlers(el){
   el.addEventListener("compositionstart",()=>{
+    if(inputEls[S.mode]&&el!==inputEls[S.mode])return;
     S.suppressCompositionEnd=false;
     beginComposition(el,el.value);
   });
   el.addEventListener("compositionupdate",ev=>{
+    if(inputEls[S.mode]&&el!==inputEls[S.mode])return;
     if(!S.composing)beginComposition(el,S.typed.replace(/\n/g,""));
     if(S.mode==="ko"){
       // Whole-text jamo judging: feed the entire field content
@@ -1500,10 +1625,12 @@ function attachInputHandlers(el){
     feedStablePrefix(compositionSegment(el,ev));
   });
   el.addEventListener("compositionend",ev=>{
+    if(inputEls[S.mode]&&el!==inputEls[S.mode])return;
     if(S.suppressCompositionEnd){S.suppressCompositionEnd=false;return;}
     finishComposition(el,ev);
   });
   el.addEventListener("keydown",ev=>{
+    if(inputEls[S.mode]&&el!==inputEls[S.mode])return;
     if(ev.key!=="Enter"&&ev.keyCode!==13)return;
     if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
     if(S.composing||ev.isComposing){
@@ -1516,6 +1643,7 @@ function attachInputHandlers(el){
     pressEnter(el,false,"keydown");
   });
   el.addEventListener("beforeinput",ev=>{
+    if(inputEls[S.mode]&&el!==inputEls[S.mode])return;
     const type=ev.inputType||"";
     if(type==="insertParagraph"||type==="insertLineBreak"){
       if(S.composing||ev.isComposing){
@@ -1546,6 +1674,7 @@ function attachInputHandlers(el){
     }
   });
   el.addEventListener("input",ev=>{
+    if(inputEls[S.mode]&&el!==inputEls[S.mode])return;
     if(S.composing||ev.isComposing){
       // Some IMEs report composition progress only via input events.
       if(!S.composing)beginComposition(el,S.typed.replace(/\n/g,""));
@@ -1580,7 +1709,8 @@ function attachInputHandlers(el){
 }
 function initNativeInput(){
   ensureInputs();updateInputAttrs();
-  $("inputShell").addEventListener("click",focusInput);
+  $("inputShell").addEventListener("click",()=>{
+    S.preferTapKeyboard=false;focusInput(true);});
   const fit=()=>{
     const vv=window.visualViewport;
     const h=vv?vv.height:window.innerHeight;
@@ -1719,13 +1849,14 @@ function renderAll(){
 }
 
 
-// ---- small on-screen keyboard view (display only) ----
+// ---- small on-screen keyboard view (display + tap input) ----
 // The old tap-input on-screen keyboard was removed when input moved
-// to the native keyboard; this revives just the *display*, small,
-// under the start button (in place of the old small helper text), with
-// the next key to press highlighted -- the same character the
-// mistake bubble shows. It is pointer-events:none and never takes
-// focus, so the native keyboard is unaffected. Layout per mode:
+// to the native keyboard; this revives it at a small size under the
+// start button (in place of the old small helper text), with the
+// next key to press highlighted -- the same character the mistake
+// bubble shows. Its keys can also be tapped to type (see
+// initKeyboardTap below); pointerdown is preventDefault-ed so a tap
+// never steals focus from the native keyboard. Layout per mode:
 // en/zh_pinyin = qwerty, zh_zhuyin = Dachen, ko = dubeolsik,
 // ru = JCUKEN. Japanese is selectable (separate from the mode
 // choice, saved in localStorage): "romaji" shows qwerty and lights
@@ -1739,7 +1870,7 @@ function renderAll(){
 // Placeholder (○〇～) lights the return key, a word space lights
 // the space bar.
 const KB_K=(label,match,w=1,flick=null)=>({label,match:match??label,w,flick});
-const KB_BOTTOM=[KB_K("␣"," ",5),KB_K("⏎","\n",2)];
+const KB_BOTTOM=[KB_K("␣"," ",5),KB_K("⏎","\n",2),KB_K("⌫","\b",2)];
 const KB_QWERTY=[
   [..."1234567890"].map((c,i)=>KB_K(c,c+"!@#$%^&*()"[i]+(c==="1"?"！":"")))
     .concat([KB_K("-","-_－"),KB_K("=","=+")]),
@@ -1772,7 +1903,7 @@ const KB_JA_FLICK=[
    KB_K("ら","らりるれろ",1,"りるれろ")],
   [KB_K("小ﾞﾟ","ﾞﾟ"),KB_K("わ","わをんーゎ～",1,"をんー～"),
    KB_K("、。？！","、。？！・「」")],
-  [KB_K("␣"," ",2),KB_K("⏎","\n",1)]];
+  [KB_K("␣"," ",2),KB_K("⏎","\n",1),KB_K("⌫","\b",1)]];
 const KB_LAYOUTS={
   en:KB_QWERTY,
   zh_pinyin:KB_QWERTY,
@@ -1789,7 +1920,7 @@ const KB_LAYOUTS={
     [KB_K("ㄈ","ㄈz"),KB_K("ㄌ","ㄌx"),KB_K("ㄏ","ㄏc"),KB_K("ㄒ","ㄒv"),
      KB_K("ㄖ","ㄖb"),KB_K("ㄙ","ㄙn"),KB_K("ㄩ","ㄩm"),KB_K("ㄝ","ㄝ,，、"),
      KB_K("ㄡ","ㄡ.。"),KB_K("ㄥ","ㄥ/?？")],
-    [KB_K("␣"," ˉ",5),KB_K("⏎","\n",2)]],
+    [KB_K("␣"," ˉ",5),KB_K("⏎","\n",2),KB_K("⌫","\b",2)]],
   ko:[
     [..."1234567890"].map((c,i)=>KB_K(c,c+"!@#$%^&*()"[i]))
       .concat([KB_K("-","-_－")]),
@@ -1914,6 +2045,7 @@ function koGuideChar(){
 }
 function nextKeyboardChar(){
   if(S.finished||S.interstitial)return "";
+  if(S.tapJaPending)return "ﾞ";
   if(S.mode==="ja_romaji")return jaGuide().key;
   if(S.mode==="ko"){
     let ch=koGuideChar();
@@ -1956,7 +2088,8 @@ function renderKeyboard(){
           :esc(k.label);
         return `<div class="kbKey${k.flick?" flick":""}`
           +`${!tenkey&&ri===2&&(ki===3||ki===6)?" home":""}"`
-          +` data-match="${esc(k.match)}"`
+          +` data-match="${esc(k.match)}" data-label="${esc(k.label)}"`
+          +(k.flick?` data-flick="${esc(k.flick)}"`:"")
           +` style="flex-grow:${k.w}">${inner}</div>`;
       }).join("")
       +"</div>").join("");
@@ -1969,9 +2102,176 @@ function renderKeyboard(){
   });
 }
 
+
+// ---- tap input on the keyboard view ----
+// Tapping a key types its character through the same pipeline as
+// the native keyboard (feedString / pressEnter), so judging,
+// mistakes, COMBO, SE, the mistake bubble, the light-blue correct
+// key and the next-key guide all behave identically. A short swipe
+// on a key types its alternate character instead:
+//  * Japanese flick tenkey: swipe left/up/right/down for the small
+//    flick characters shown around the centre kana (tap = centre);
+//    the 、。？！ key likewise (tap 、, swipe ←、 ↑。 →？ ↓！).
+//  * qwerty / JCUKEN / dubeolsik: swipe up for the shifted symbol
+//    (1->!, /->?, .->, in Russian, ㅂ->ㅃ, u->ü in pinyin, letters
+//    to uppercase).
+// Japanese dakuten/small kana: tapping the base kana (か for が,
+// つ for っ, は for ば/ぱ, よ for ょ) when that mutated form is
+// expected holds the kana pending -- the guide lights the 小ﾞﾟ
+// key -- and tapping 小ﾞﾟ transforms and commits it (は->ば->ぱ
+// cycles while pending). Tapping anything else first judges the
+// held kana as-is. This mirrors flick composition without letting
+// a bare か complete が on the native keyboard path.
+// Tapping before the game starts starts it and types the key;
+// the native keyboard is not forced open for tap players
+// (S.preferTapKeyboard; tapping the input field re-enables it).
+const KB_SWIPE_UP={
+  "1":"!","2":"@","3":"#","4":"$","5":"%","6":"^","7":"&","8":"*",
+  "9":"(","0":")","-":"_","=":"+",";":":","'":'"',",":"<",".":">",
+  "/":"?","ㅂ":"ㅃ","ㅈ":"ㅉ","ㄷ":"ㄸ","ㄱ":"ㄲ","ㅅ":"ㅆ","ㅐ":"ㅒ",
+  "ㅔ":"ㅖ","u":"ü"};
+const JA_TAP_FORMS={
+  "か":["が"],"き":["ぎ"],"く":["ぐ"],"け":["げ"],"こ":["ご"],
+  "さ":["ざ"],"し":["じ"],"す":["ず"],"せ":["ぜ"],"そ":["ぞ"],
+  "た":["だ"],"ち":["ぢ"],"つ":["っ","づ"],"て":["で"],"と":["ど"],
+  "は":["ば","ぱ"],"ひ":["び","ぴ"],"ふ":["ぶ","ぷ"],"へ":["べ","ぺ"],
+  "ほ":["ぼ","ぽ"],"う":["ぅ","ゔ"],"あ":["ぁ"],"い":["ぃ"],
+  "え":["ぇ"],"お":["ぉ"],"や":["ゃ"],"ゆ":["ゅ"],"よ":["ょ"],
+  "わ":["ゎ"]};
+function flushTapJaPending(){
+  const pending=S.tapJaPending;if(!pending)return;
+  S.tapJaPending=null;
+  S.tapFeeding++;
+  try{feedString(pending.current);}finally{S.tapFeeding--;}
+}
+function jaExpectedNextChars(){
+  const out=new Set();
+  if(!S.input)return out;
+  for(const st of S.input.states){
+    if(st.index>=S.units.length)continue;
+    for(const v of S.units[st.index][1])
+      if(v.startsWith(st.prefix)&&v[st.prefix.length])
+        out.add(v[st.prefix.length]);
+    const text=S.units[st.index][0];
+    if(text.startsWith(st.prefix)&&text[st.prefix.length])
+      out.add(text[st.prefix.length]);
+  }
+  return out;
+}
+function tapFeedJa(ch){
+  if(ch==="ﾞ"||ch==="ﾟ"){
+    const pending=S.tapJaPending;
+    if(!pending){ // 小ﾞﾟ with nothing held is just a wrong key
+      S.tapFeeding++;
+      try{feedString("ﾞ");}finally{S.tapFeeding--;}
+      return;
+    }
+    const forms=JA_TAP_FORMS[pending.base]||[];
+    const at=forms.indexOf(pending.current);
+    const next=forms[at+1]||pending.base;
+    pending.current=next;
+    // Commit as soon as the held kana is the expected character;
+    // otherwise keep holding (は->ば while ぱ is expected) with
+    // the guide on 小ﾞﾟ. Cycling back to the base commits it.
+    if(next===pending.base||jaExpectedNextChars().has(next)){
+      S.tapJaPending=null;
+      S.tapFeeding++;
+      try{feedString(next);}finally{S.tapFeeding--;}
+    }else renderAll();
+    return;
+  }
+  if(S.tapJaPending)flushTapJaPending();
+  const forms=JA_TAP_FORMS[ch]||[];
+  const expected=jaExpectedNextChars();
+  if(forms.length&&!expected.has(ch)
+    &&forms.some(f=>expected.has(f))){
+    S.tapJaPending={base:ch,current:ch};
+    renderAll();
+    return;
+  }
+  S.tapFeeding++;
+  try{feedString(ch);}finally{S.tapFeeding--;}
+}
+function tapKeyInput(label,flick,dir){
+  if(S.finished)return;
+  S.preferTapKeyboard=true;
+  unlockAudio();
+  if(!S.active)startGame();
+  let ch=label;
+  if(flick&&dir)ch=[...flick]["lurd".indexOf(dir)]||label;
+  else if(label==="、。？！"&&dir)
+    ch={l:"、",u:"。",r:"？",d:"！"}[dir]||"、";
+  else if(dir==="u"&&KB_SWIPE_UP[label])ch=KB_SWIPE_UP[label];
+  else if(dir==="u"&&/^[a-z]$/.test(label))ch=label.toUpperCase();
+  if(label==="␣")ch=" ";
+  if(label==="⏎"){pressEnter(inputEl(),false,"tap");return;}
+  if(label==="⌫"){
+    if(S.tapJaPending)S.tapJaPending=null;
+    else undoChar();
+    syncInputValue();renderAll();return;
+  }
+  if(label==="小ﾞﾟ"){tapFeedJa("ﾞ");syncInputValue();return;}
+  if(S.mode==="ja_romaji"&&S.jaKeyboard!=="romaji")tapFeedJa(ch);
+  else if(S.mode==="ko"){
+    // Tapped jamo are deliberate keystrokes, but a syllable-initial
+    // ㅇ tapped before its vowel (세 + ㅇ + ㅛ for 세요) diverges
+    // from the expected stream until the vowel arrives -- the same
+    // temporary state native composition passes through. Judge the
+    // tap as composing so that moment is deferred, then confirm a
+    // pending mistake at once unless it is exactly that ambiguous
+    // trailing ㅇ. A wrong tapped jamo can be removed with ⌫.
+    const wasComposing=S.composing;
+    S.composing=true;
+    S.tapFeeding++;
+    try{feedString(ch);}finally{S.tapFeeding--;}
+    S.composing=wasComposing;
+    if(S.koPendingWrong>0&&S.active&&!S.finished&&!S.interstitial){
+      const tail=S.koInputJamo.slice(S.koMatched);
+      const ambiguous=tail.length===1&&tail[0]==="ㅇ"
+        &&KO_VOWELS.has(S.koExpected[S.koMatched]||"");
+      if(!ambiguous)koSetRaw(S.koRaw); // confirm the mistake now
+    }
+  }else{
+    S.tapFeeding++;
+    try{feedString(ch);}finally{S.tapFeeding--;}
+  }
+  syncInputValue();
+}
+function initKeyboardTap(){
+  const el=$("keyboardView");
+  if(!el||el.dataset.tapReady)return;
+  el.dataset.tapReady="1";
+  const starts=new Map();
+  el.addEventListener("pointerdown",ev=>{
+    const key=ev.target.closest?ev.target.closest(".kbKey"):null;
+    if(!key)return;
+    ev.preventDefault(); // never steal native-keyboard focus
+    starts.set(ev.pointerId,{key,x:ev.clientX,y:ev.clientY});
+    key.classList.add("pressed");
+  });
+  const finish=(ev,cancelled)=>{
+    const start=starts.get(ev.pointerId);
+    if(!start)return;
+    starts.delete(ev.pointerId);
+    start.key.classList.remove("pressed");
+    if(cancelled)return;
+    ev.preventDefault();
+    const dx=ev.clientX-start.x,dy=ev.clientY-start.y;
+    let dir="";
+    if(Math.max(Math.abs(dx),Math.abs(dy))>=14)
+      dir=Math.abs(dx)>=Math.abs(dy)?(dx<0?"l":"r"):(dy<0?"u":"d");
+    tapKeyInput(start.key.dataset.label||"",
+      start.key.dataset.flick||"",dir);
+  };
+  el.addEventListener("pointerup",ev=>finish(ev,false));
+  el.addEventListener("pointercancel",ev=>finish(ev,true));
+  el.addEventListener("contextmenu",ev=>ev.preventDefault());
+}
+
 // ---- next-key hint bubble (shown under Butter on a mistake) ----
 let keyBubbleTimer=0;
 function nextKeyChar(){
+  if(S.tapJaPending)return "小ﾞﾟ";
   if(S.mode==="ja_romaji")return jaGuide().bubble;
   if(S.mode==="ko"){
     const tok=koGuideChar();
@@ -2035,7 +2335,7 @@ function loadQuestion(speak=true){
   if(S.mode==="ko")koSetup();
   else{S.koRaw="";S.koExpected=[];S.koUnitEnds=[];
     S.koInputJamo=[];S.koMatched=0;S.koPendingWrong=0;}
-  S.interstitial=false;
+  S.interstitial=false;S.tapJaPending=null;
   hideKeyBubble();
   updateInputAttrs();
   renderAll();
@@ -2272,7 +2572,7 @@ document.addEventListener("keydown",ev=>{
 });
 
 // ---- controls / init ----
-function refreshVoiceOptions(){
+function refreshVoiceOptions(speakOnChange=true){
   const sel=$("voiceSel"),prev=sel.value;
   const name=modeDef().langName;
   const jaMode=S.mode.startsWith("ja_");
@@ -2282,7 +2582,7 @@ function refreshVoiceOptions(){
   try{remembered=localStorage.getItem("kanaTypingVoice:"+S.mode);}catch(e){}
   // "google" from older versions maps to internal (Google TTS removed).
   sel.value=remembered==="none"?"none":"internal";
-  if(prev&&sel.value!==prev&&S.active&&!S.interstitial)speakPrompt();
+  if(speakOnChange&&prev&&sel.value!==prev&&S.active&&!S.interstitial)speakPrompt();
 }
 function migrateLegacyStorage(){
   // Carry the removed ja_kana mode's saved data into ja_romaji:
@@ -2358,7 +2658,7 @@ function initControls(){
     S.enterAfterComposition=false;clearTimeout(S.enterTimer);
     S.suppressCompositionEnd=false;
     S.koRaw="";S.koExpected=[];S.koUnitEnds=[];S.koInputJamo=[];
-    S.koMatched=0;S.koPendingWrong=0;
+    S.koMatched=0;S.koPendingWrong=0;S.tapJaPending=null;
     ensureInputs();
     for(const m of MODES)inputEls[m.id].value="";
     $("resultOverlay").classList.remove("show");
@@ -2407,7 +2707,7 @@ async function init(){
     $("sentence").textContent="例文データを読み込めませんでした";
     return;
   }
-  initControls();initNativeInput();
+  initControls();initNativeInput();initKeyboardTap();
   // Any tap counts as the gesture iOS needs; the start tap is the
   // important one, this also covers mode/voice changes mid-game.
   document.addEventListener("pointerdown",unlockAudio,{capture:true});
