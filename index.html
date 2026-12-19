@@ -132,11 +132,22 @@ button{font-family:inherit; cursor:pointer}
 #keyboardView{flex:none; width:min(680px,100%); margin:0 auto;
   display:flex; flex-direction:column; gap:2px; pointer-events:none}
 /* Japanese flick (tenkey) display: only 3 columns, so keep it
-   narrow like a phone tenkey instead of stretching full width. */
+   narrow like a phone tenkey instead of stretching full width.
+   The kana keys also show their flick characters (left/up/right/
+   down) in small type around the centre kana, like the guide a
+   phone pops up while flicking, so those keys are taller. */
 #keyboardView.tenkey{width:min(360px,100%)}
 #keyboardView.tenkey .kbKey{height:24px;font-size:13px}
+#keyboardView.tenkey .kbKey.flick{height:38px}
+.kbKey.flick .kbMain{font-size:15px}
+.kbFlick{position:absolute;font-size:9px;font-weight:600;line-height:1;
+  opacity:.78;pointer-events:none}
+.kbFlick.fl{left:4px;top:50%;transform:translateY(-50%)}
+.kbFlick.fr{right:4px;top:50%;transform:translateY(-50%)}
+.kbFlick.fu{top:2px;left:50%;transform:translateX(-50%)}
+.kbFlick.fd{bottom:2px;left:50%;transform:translateX(-50%)}
 .kbRow{display:flex; gap:2px; justify-content:center}
-.kbKey{flex:1 1 0; min-width:0; height:21px; display:flex;
+.kbKey{position:relative; flex:1 1 0; min-width:0; height:21px; display:flex;
   align-items:center; justify-content:center;
   background:rgba(13,17,14,.55); border:1px solid rgba(220,232,222,.28);
   border-radius:4px; font-size:11px; font-weight:700; line-height:1;
@@ -242,6 +253,13 @@ body.kb-open #keyboardView.tenkey{width:min(320px,100%)}
 body.kb-open .kbRow{gap:1px}
 body.kb-open .kbKey{height:14px;font-size:9px;border-radius:3px}
 body.kb-open #keyboardView.tenkey .kbKey{height:16px;font-size:11px}
+body.kb-open #keyboardView.tenkey .kbKey.flick{height:28px}
+body.kb-open .kbKey.flick .kbMain{font-size:12px}
+body.kb-open .kbFlick{font-size:8px}
+body.kb-open .kbFlick.fl{left:2px}
+body.kb-open .kbFlick.fr{right:2px}
+body.kb-open .kbFlick.fu{top:1px}
+body.kb-open .kbFlick.fd{bottom:1px}
 body.kb-open #spacer{flex:0 0 2px}
 body.kb-open .ctl label{display:none}
 body.kb-open .ctl select{height:30px;font-size:12px}
@@ -1519,7 +1537,7 @@ function renderAll(){
 // light it (label char, physical-key letter, punctuation forms).
 // Placeholder (○〇～) lights the return key, a word space lights
 // the space bar.
-const KB_K=(label,match,w=1)=>({label,match:match??label,w});
+const KB_K=(label,match,w=1,flick=null)=>({label,match:match??label,w,flick});
 const KB_BOTTOM=[KB_K("␣"," ",5),KB_K("⏎","\n",2)];
 const KB_QWERTY=[
   [..."1234567890"].map((c,i)=>KB_K(c,c+"!@#$%^&*()"[i]+(c==="1"?"！":"")))
@@ -1535,15 +1553,21 @@ const KB_QWERTY=[
 // on the わ key, punctuation on the 、。 key. The 小ﾞﾟ key itself
 // is never the guide target (the row key is lit instead), so its
 // match string is empty. No home-position marks here: a tenkey has
-// no home position.
+// no home position. The 4th argument is the flick characters in
+// left/up/right/down order (iPhone layout: い段 left, う段 up,
+// え段 right, お段 down), shown in small type around the centre
+// kana; や carries 「ゆ」よ and わ carries をんー～ in those slots.
 const KB_JA_FLICK=[
-  [KB_K("あ","あいうえおぁぃぅぇぉ"),KB_K("か","かきくけこがぎぐげご"),
-   KB_K("さ","さしすせそざじずぜぞ")],
-  [KB_K("た","たちつてとだぢづでどっ"),KB_K("な","なにぬねの"),
-   KB_K("は","はひふへほばびぶべぼぱぴぷぺぽ")],
-  [KB_K("ま","まみむめも"),KB_K("や","やゆよゃゅょ"),
-   KB_K("ら","らりるれろ")],
-  [KB_K("小ﾞﾟ",""),KB_K("わ","わをんーゎ"),
+  [KB_K("あ","あいうえおぁぃぅぇぉ",1,"いうえお"),
+   KB_K("か","かきくけこがぎぐげご",1,"きくけこ"),
+   KB_K("さ","さしすせそざじずぜぞ",1,"しすせそ")],
+  [KB_K("た","たちつてとだぢづでどっ",1,"ちつてと"),
+   KB_K("な","なにぬねの",1,"にぬねの"),
+   KB_K("は","はひふへほばびぶべぼぱぴぷぺぽ",1,"ひふへほ")],
+  [KB_K("ま","まみむめも",1,"みむめも"),
+   KB_K("や","やゆよゃゅょ「」",1,"「ゆ」よ"),
+   KB_K("ら","らりるれろ",1,"りるれろ")],
+  [KB_K("小ﾞﾟ",""),KB_K("わ","わをんーゎ～",1,"をんー～"),
    KB_K("、。？！","、。？！・「」")],
   [KB_K("␣"," ",2),KB_K("⏎","\n",1)]];
 const KB_LAYOUTS={
@@ -1678,10 +1702,20 @@ function renderKeyboard(){
     // positions are its 4th and 7th keys (f/j, ㄑ/ㄨ, ㄹ/ㅓ, а/о).
     // The flick tenkey has no home position, so no marks there.
     el.innerHTML=kbLayout().map((row,ri)=>
-      '<div class="kbRow">'+row.map((k,ki)=>
-        `<div class="kbKey${!tenkey&&ri===2&&(ki===3||ki===6)?" home":""}"`
-        +` data-match="${esc(k.match)}"`
-        +` style="flex-grow:${k.w}">${esc(k.label)}</div>`).join("")
+      '<div class="kbRow">'+row.map((k,ki)=>{
+        // Flick keys show their left/up/right/down characters in
+        // small type around the centre kana (see KB_JA_FLICK).
+        const inner=k.flick
+          ?`<span class="kbMain">${esc(k.label)}</span>`
+            +[...k.flick].map((c,di)=>
+              `<span class="kbFlick ${"fl fu fr fd".split(" ")[di]}">`
+              +`${esc(c)}</span>`).join("")
+          :esc(k.label);
+        return `<div class="kbKey${k.flick?" flick":""}`
+          +`${!tenkey&&ri===2&&(ki===3||ki===6)?" home":""}"`
+          +` data-match="${esc(k.match)}"`
+          +` style="flex-grow:${k.w}">${inner}</div>`;
+      }).join("")
       +"</div>").join("");
   }
   const ch=nextKeyboardChar();
