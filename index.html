@@ -141,6 +141,9 @@ button{font-family:inherit; cursor:pointer}
    down) in small type around the centre kana, like the guide a
    phone pops up while flicking, so those keys are taller. */
 #keyboardView.tenkey{width:min(360px,100%)}
+/* JIS kana display: 13 keys across, so a touch wider than qwerty. */
+#keyboardView.kana{width:min(720px,100%)}
+#keyboardView.kana .kbKey{font-size:12px}
 #keyboardView.tenkey .kbKey{height:24px;font-size:13px}
 #keyboardView.tenkey .kbKey.flick{height:38px}
 .kbKey.flick .kbMain{font-size:15px}
@@ -175,6 +178,36 @@ button{font-family:inherit; cursor:pointer}
 .kbKey.miss{background:#8fd3f4; border-color:#e3f5ff; color:#0d3348;
   box-shadow:0 0 0 1px #e3f5ff,0 2px 6px rgba(0,0,0,.45)}
 .kbKey.pressed{filter:brightness(1.7)}
+/* Flick animation (Japanese tenkey): while the finger drags, the
+   key follows it a little and the flick character in that
+   direction lights up; on release the key stretches toward the
+   flick direction and the entered character pops out that way
+   and fades. Display only -- judging and the guide never wait
+   for it, and the pop element removes itself, so fast repeated
+   flicks cannot leave anything behind. */
+.kbKey.flick-drag{z-index:4;filter:brightness(1.35)}
+.kbFlick.dir-active{color:#ffd09b;opacity:1}
+.kbFlick.fl.dir-active{transform:translateY(-50%) scale(1.7)}
+.kbFlick.fr.dir-active{transform:translateY(-50%) scale(1.7)}
+.kbFlick.fu.dir-active{transform:translateX(-50%) scale(1.7)}
+.kbFlick.fd.dir-active{transform:translateX(-50%) scale(1.7)}
+.kbKey.flick-anim{animation:flickKey .38s ease-out;z-index:4}
+@keyframes flickKey{
+  35%{transform:translate(var(--fx,0),var(--fy,0)) scale(1.07)}
+  100%{transform:translate(0,0) scale(1)}}
+.kbFlickPop{position:absolute;left:50%;top:50%;z-index:6;
+  pointer-events:none;font-size:20px;font-weight:900;line-height:1;
+  color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.7),0 0 8px rgba(255,208,155,.9);
+  animation:flickPop .46s ease-out forwards}
+@keyframes flickPop{
+  0%{transform:translate(-50%,-50%) scale(.7);opacity:0}
+  30%{transform:translate(calc(-50% + var(--fx,0px) * 1.5),
+      calc(-50% + var(--fy,0px) * 1.5)) scale(1.3);opacity:1}
+  100%{transform:translate(calc(-50% + var(--fx,0px) * 2.4),
+      calc(-50% + var(--fy,0px) * 2.4)) scale(1.05);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .kbKey.flick-anim,.kbFlickPop{animation:none}
+  .kbFlickPop{display:none}}
 /* Shift key (bottom row): faint normally, lit while the shift face
    is showing, stronger while shift-locked (double-tap). */
 .kbKey.shiftKey{font-size:14px}
@@ -197,6 +230,8 @@ body.buttons-mode #keyboardView.tenkey .kbKey{height:52px;font-size:16px}
 body.buttons-mode #keyboardView.tenkey .kbKey.flick{height:64px}
 body.buttons-mode .kbKey.flick .kbMain{font-size:20px}
 body.buttons-mode .kbFlick{font-size:11px}
+body.buttons-mode .kbFlickPop{font-size:26px}
+body.buttons-mode #keyboardView.kana .kbKey{font-size:16px}
 body.buttons-mode #inputShell{height:40px}
 @media (max-height:540px){
   body.buttons-mode #modeLine,body.buttons-mode #translation,
@@ -300,6 +335,7 @@ body.kb-open #keyboardView.tenkey .kbKey{height:16px;font-size:11px}
 body.kb-open #keyboardView.tenkey .kbKey.flick{height:28px}
 body.kb-open .kbKey.flick .kbMain{font-size:12px}
 body.kb-open .kbFlick{font-size:8px}
+body.kb-open #keyboardView.kana .kbKey{font-size:9px}
 body.kb-open .kbFlick.fl{left:2px}
 body.kb-open .kbFlick.fr{right:2px}
 body.kb-open .kbFlick.fu{top:1px}
@@ -495,6 +531,7 @@ const S={
   lastEnterKeydownAt:0,lastEnterBeforeInputAt:0,
   koRaw:"",koExpected:[],koUnitEnds:[],koInputJamo:[],koMatched:0,
   koPendingWrong:0,tapJaPending:null,tapFeeding:0,preferTapKeyboard:false,
+  flickAnimSegment:"",flickAnimSuppress:0,
 };
 const modeDef=()=>MODES.find(m=>m.id===S.mode);
 const curPhrase=()=>S.session[S.qIndex]||null;
@@ -1343,6 +1380,15 @@ function feedString(str){
   // A pending tapped kana (か held for a possible dakuten) is
   // judged as-is before any non-tap input arrives.
   if(S.tapJaPending&&!S.tapFeeding)flushTapJaPending();
+  // Native-keyboard flick reaction: a kana arriving outside
+  // composition (direct commit) animates its tenkey key. During
+  // composition feedStablePrefix animates the composing kana
+  // instead, and finishComposition suppresses this hook so the
+  // committed kana does not animate twice. Tap input animates in
+  // the pointer handler, silent re-feeds never animate.
+  if(S.mode==="ja_romaji"&&S.jaKeyboard==="flick"&&!S.composing
+    &&!S.tapFeeding&&!S.silentFeed&&!S.flickAnimSuppress)
+    for(const ch of String(str||""))animateFlickChar(ch);
   const zhTarget=zhSwitchTarget(str);
   if(zhTarget){
     const wasActive=S.active;
@@ -1440,6 +1486,20 @@ function feedStablePrefix(rawSegment){
   // and the next question has already loaded) must not feed its
   // remainder/commit into the new question as phantom mistakes.
   if(S.compGen&&S.compGen!==compGenKey())return;
+  // Flick reaction for the composing kana: the last character is
+  // held back from judging (か may still become が), but the
+  // tenkey key should react the moment the finger flicks, in the
+  // direction of the character that appeared (or mutated into).
+  if(S.mode==="ja_romaji"&&S.jaKeyboard==="flick"){
+    const prev=S.flickAnimSegment;
+    if(segment!==prev){
+      const grew=segment.startsWith(prev)&&segment.length>prev.length;
+      const mutated=segment.length===prev.length&&segment.length>0
+        &&segment.slice(0,-1)===prev.slice(0,-1);
+      if(grew||mutated)animateFlickChar([...segment].at(-1));
+      S.flickAnimSegment=segment;
+    }
+  }
   if(S.interstitial){
     // Sentence already complete: anything still arriving from this
     // composition is the commit of the finished sentence, not the
@@ -1557,7 +1617,7 @@ function tentativeGuideState(){
   if(!unfed.length)return null;
   const input=new InputState(S.units);
   input.states=S.input.states.map(st=>({...st}));
-  let pendingMutation=false;
+  let pendingMutation=false,pendingGuide="";
   for(const raw of unfed){
     const n=normalizeTypedChar(raw);
     if(!n)continue;
@@ -1579,12 +1639,21 @@ function tentativeGuideState(){
       if(index<S.units.length)
         expected.add([...S.units[index][0]][0]);
       for(const ch of expected)
-        if((JA_PENDING_FORMS[ch]||[]).includes(n.ch))
+        if((JA_PENDING_FORMS[ch]||[]).includes(n.ch)){
           pendingMutation=true;
+          // On the JIS kana display the next physical key is the
+          // dakuten (゛) or handakuten (゜) key; small kana are
+          // shift-face keys instead, so they get no pending guide
+          // and the guide falls through to the small kana itself
+          // (⇧ lights first in screen-button mode).
+          if("ぱぴぷぺぽ".includes(ch))pendingGuide="゜";
+          else if("がぎぐげござじずぜぞだぢづでどばびぶべぼゔ"
+            .includes(ch))pendingGuide="゛";
+        }
     }
     break; // wrong or mutating tentative char: guide stays here
   }
-  return {input,pendingMutation};
+  return {input,pendingMutation,pendingGuide};
 }
 function effectiveInput(){
   const t=tentativeGuideState();
@@ -1601,11 +1670,18 @@ function beginComposition(el,fieldBase){
   S.compBase=fieldBase;
   S.compHistoryLen=S.history?S.history.length:0;
   S.compRawBase=S.mode==="ko"?S.koRaw:S.typed;
-  S.compSegment="";S.compFed="";
+  S.compSegment="";S.compFed="";S.flickAnimSegment="";
   S.compFedHist={0:S.compHistoryLen};
 }
 function finishComposition(el,ev){
   if(inputEls[S.mode]&&el!==inputEls[S.mode])return;
+  // The composing kana already animated in feedStablePrefix; do
+  // not animate it again when the commit feeds it here.
+  S.flickAnimSuppress++;
+  try{finishCompositionInner(el,ev);}
+  finally{S.flickAnimSuppress--;}
+}
+function finishCompositionInner(el,ev){
   const shouldEnter=S.enterAfterComposition;
   S.enterAfterComposition=false;clearTimeout(S.enterTimer);
   if(S.mode==="ko"){
@@ -1979,8 +2055,10 @@ function renderAll(){
 // choice, saved in localStorage): "romaji" shows qwerty and lights
 // the next romaji letter (こ -> k, then o), "flick" shows the phone
 // tenkey and lights the row key the next kana belongs to (こ/が ->
-// か key, っ -> た key). The old JIS kana layout is gone: nobody
-// types that way on a phone. Judging is unchanged either way --
+// か key, っ -> た key), "kana" shows the PC JIS kana layout and
+// lights the key the next kana sits on (が -> か key, then the ゛
+// key; っ/を/？ are on the shift face, so ⇧ lights first in
+// screen-button mode). Judging is unchanged either way --
 // flick kana and romaji are both accepted; this only switches the
 // display. Each key's match string lists the next-characters that
 // light it (label char, physical-key letter, punctuation forms).
@@ -2022,6 +2100,31 @@ const KB_JA_FLICK=[
   [KB_K("小ﾞﾟ","ﾞﾟ"),KB_K("わ","わをんーゎ～",1,"をんー～"),
    KB_K("、。？！","、。？！・「」")],
   [KB_K("⇧","⇧",1),KB_K("␣"," ",2),KB_K("⏎","\n",1),KB_K("⌫","\b",1)]];
+// PC JIS kana layout (the printed kana of a Japanese 106/109
+// keyboard). Each key's match string also carries the forms that
+// are typed from that key: dakuten/handakuten forms light their
+// base key first (が -> か, then ゛; ぱ -> は, then ゜), small kana
+// and を are on the shift face of their base key (っ on つ, ょ on
+// よ, を on わ), and punctuation sits on its JIS key (、 on ね,
+// ？ on the shift face of め, ！ on the shift face of ぬ, ・ on
+// め, ー on its own ¥-position key). Every kana that occurs in
+// the data matches exactly one key.
+const JA_KANA_MATCH_EXTRA={
+  "ぬ":"！!","あ":"ぁ","う":"ぅゔ","え":"ぇ","お":"ぉ","や":"ゃ",
+  "ゆ":"ゅ","よ":"ょ","わ":"をゎ",
+  "か":"が","き":"ぎ","く":"ぐ","け":"げ","こ":"ご",
+  "さ":"ざ","し":"じ","す":"ず","せ":"ぜ","そ":"ぞ",
+  "た":"だ","ち":"ぢ","つ":"っづ","て":"で","と":"ど",
+  "は":"ばぱ","ひ":"びぴ","ふ":"ぶぷ","へ":"べぺ","ほ":"ぼぽ",
+  "ね":"、,","る":"。","め":"・？?"};
+const jaKanaRow=chars=>[...chars]
+  .map(c=>KB_K(c,c+(JA_KANA_MATCH_EXTRA[c]||"")));
+const KB_JA_KANA=[
+  jaKanaRow("ぬふあうえおやゆよわほへー"),
+  jaKanaRow("たていすかんなにらせ゛゜"),
+  jaKanaRow("ちとしはきくまのりれけむ"),
+  jaKanaRow("つさそひこみもねるめろ"),
+  KB_BOTTOM];
 const KB_LAYOUTS={
   en:KB_QWERTY,
   zh_pinyin:KB_QWERTY,
@@ -2068,8 +2171,11 @@ const KB_LAYOUTS={
     KB_BOTTOM],
 };
 function kbLayout(){
-  if(S.mode==="ja_romaji")
-    return S.jaKeyboard==="romaji"?KB_QWERTY:KB_JA_FLICK;
+  if(S.mode==="ja_romaji"){
+    if(S.jaKeyboard==="romaji")return KB_QWERTY;
+    if(S.jaKeyboard==="kana")return KB_JA_KANA;
+    return KB_JA_FLICK;
+  }
   return KB_LAYOUTS[S.mode]||[];
 }
 // Next characters with no key of their own light their base key:
@@ -2100,8 +2206,12 @@ function jaGuide(){
   const input=tentative?tentative.input:S.input;
   if(!input||input.complete)return {bubble:"",key:""};
   if(tentative&&tentative.pendingMutation
-    &&S.jaKeyboard!=="romaji")
+    &&S.jaKeyboard==="flick")
     return {bubble:"小ﾞﾟ",key:"ﾞ"};
+  if(tentative&&tentative.pendingGuide
+    &&S.jaKeyboard==="kana")
+    return {bubble:tentative.pendingGuide,
+      key:tentative.pendingGuide};
   const index=input.confirmed();
   if(index>=S.units.length)return {bubble:"",key:""};
   const [text,variants]=S.units[index];
@@ -2163,7 +2273,7 @@ function koGuideChar(){
 }
 function nextKeyboardChar(){
   if(S.finished||S.interstitial)return "";
-  if(S.tapJaPending)return "ﾞ";
+  if(S.tapJaPending)return jaPendingGuideChar();
   if(S.mode==="ja_romaji")return jaGuide().key;
   if(S.mode==="ko"){
     let ch=koGuideChar();
@@ -2186,8 +2296,10 @@ function nextKeyboardChar(){
 // 。 on ㄡ, ？ on ㄥ) and the Latin letters of the Dachen positions
 // (for Wi-Fi/OK), Korean 쌍자모 (ㅃㅉㄸㄲㅆㅒㅖ), Russian uppercase
 // Cyrillic and its symbol row (2->", 3->№, 4->;, 6->:, 7->?,
-// .->,), and on the Japanese flick tenkey the dakuten/small forms
-// (かが, さざ, ただ, はば, あぁ, やゃ, わを, 、。？！->？, 小ﾞﾟ->ﾟ).
+// .->,), on the Japanese flick tenkey the dakuten/small forms
+// (かが, さざ, ただ, はば, あぁ, やゃ, わを, 、。？！->？, 小ﾞﾟ->ﾟ),
+// and on the JIS kana layout the small kana / を / symbols printed
+// on the shift face (っ on つ, ょ on よ, を on わ, ！ on ぬ, ？ on め).
 // Shift is one-shot: it applies to the next character typed and
 // then turns itself off. Double-tapping ⇧ locks it (for OK etc.)
 // until ⇧ is tapped again. Swipe-up alternates keep working too.
@@ -2207,11 +2319,21 @@ const KB_SHIFT_RU={"1":"!","2":'"',"3":"№","4":";","5":"%","6":":",
   "7":"?","8":"*","9":"(","0":")","-":"_",".":","};
 const KB_SHIFT_FLICK={"あ":"ぁ","か":"が","さ":"ざ","た":"だ",
   "は":"ば","や":"ゃ","わ":"を","、。？！":"？","小ﾞﾟ":"ﾟ"};
+// JIS kana shift face: small kana on their printed keys (ぁ on あ,
+// ぃ on い, っ on つ, ゃゅょ on やゆよ), を on わ, and the symbol
+// face of the number/punctuation keys (！ on ぬ, ？ on め, etc.).
+const KB_SHIFT_KANA={"ぬ":"！","ふ":'"',"あ":"ぁ","う":"ぅ",
+  "え":"ぇ","お":"ぉ","や":"ゃ","ゆ":"ゅ","よ":"ょ","わ":"を",
+  "ほ":"=","へ":"~","ー":"|","い":"ぃ","゛":"`","゜":"{",
+  "れ":"+","け":"*","む":"}","つ":"っ","ね":"<","る":">",
+  "め":"？","ろ":"_"};
 function kbShiftChar(label){
   if(!label||label==="⇧"||label==="␣"||label==="⏎"||label==="⌫")
     return "";
-  if(S.mode==="ja_romaji"&&S.jaKeyboard!=="romaji")
+  if(S.mode==="ja_romaji"&&S.jaKeyboard==="flick")
     return KB_SHIFT_FLICK[label]||"";
+  if(S.mode==="ja_romaji"&&S.jaKeyboard==="kana")
+    return KB_SHIFT_KANA[label]||"";
   if(S.mode==="zh_zhuyin")return KB_SHIFT_ZHUYIN[label]||"";
   if(S.mode==="ko")
     return KB_SHIFT_KO[label]||KB_SHIFT_GENERIC[label]||"";
@@ -2227,10 +2349,11 @@ function kbShiftChar(label){
 // unshifted (？ needs ⇧+/ in English, but 、。？！ on the flick
 // tenkey and ， in English are their own keys). The flick tenkey
 // never requires shift: dakuten/small kana go through 小ﾞﾟ and
-// punctuation through swipe, as before.
+// punctuation through swipe, as before. On the JIS kana layout
+// small kana, を, ？ and ！ do require the shift face.
 function kbRequiredShift(raw){
   if(!raw||raw===" "||raw==="\n")return false;
-  if(S.mode==="ja_romaji"&&S.jaKeyboard!=="romaji")return false;
+  if(S.mode==="ja_romaji"&&S.jaKeyboard==="flick")return false;
   // Fullwidth punctuation is typed with its halfwidth shift
   // character on the qwerty face (？ = ⇧+/, ！ = ⇧+1 in pinyin
   // mode; both forms are accepted by judging).
@@ -2255,8 +2378,10 @@ function renderKeyboard(){
     +(S.shift?":shift":"")+(S.shiftLock?":lock":"");
   if(kbRenderedKey!==layoutKey){
     kbRenderedKey=layoutKey;
-    const tenkey=S.mode==="ja_romaji"&&S.jaKeyboard!=="romaji";
+    const tenkey=S.mode==="ja_romaji"&&S.jaKeyboard==="flick";
     el.classList.toggle("tenkey",tenkey);
+    el.classList.toggle("kana",
+      S.mode==="ja_romaji"&&S.jaKeyboard==="kana");
     // Every non-tenkey layout's home row is row 2, and the F/J
     // positions are its 4th and 7th keys (f/j, ㄑ/ㄨ, ㄹ/ㅓ, а/о).
     // The flick tenkey has no home position, so no marks there.
@@ -2360,12 +2485,40 @@ function jaExpectedNextChars(){
   }
   return out;
 }
+// Guide character while a tapped base kana is held pending: the
+// flick tenkey's 小ﾞﾟ key (matched as ゛), or on the JIS kana
+// display the dakuten ゛ / handakuten ゜ key that completes it.
+function jaPendingGuideChar(){
+  if(S.jaKeyboard!=="kana")return "ﾞ";
+  const pending=S.tapJaPending;
+  if(!pending)return "ﾞ";
+  const forms=JA_TAP_FORMS[pending.base]||[];
+  const expected=jaExpectedNextChars();
+  if(forms.some(f=>"ぱぴぷぺぽ".includes(f)&&expected.has(f)))
+    return "゜";
+  return "゛";
+}
 function tapFeedJa(ch){
-  if(ch==="ﾞ"||ch==="ﾟ"){
+  if(ch==="ﾞ"||ch==="ﾟ"||ch==="゛"||ch==="゜"){
     const pending=S.tapJaPending;
     if(!pending){ // 小ﾞﾟ with nothing held is just a wrong key
       S.tapFeeding++;
       try{feedString("ﾞ");}finally{S.tapFeeding--;}
+      return;
+    }
+    if(S.jaKeyboard==="kana"&&(ch==="゛"||ch==="゜")){
+      // JIS kana: ゛ makes the dakuten form, ゜ the handakuten
+      // form, and commits it at once (か+゛=が, は+゜=ぱ) -- even
+      // when it is not the expected character, like real typing.
+      const forms=JA_TAP_FORMS[pending.base]||[];
+      const target=ch==="゜"
+        ?forms.find(f=>"ぱぴぷぺぽ".includes(f))
+        :forms.find(f=>!"ぱぴぷぺぽ".includes(f)
+          &&!"ぁぃぅぇぉっゃゅょゎ".includes(f));
+      S.tapJaPending=null;
+      S.tapFeeding++;
+      try{feedString(target||pending.current);}
+      finally{S.tapFeeding--;}
       return;
     }
     const forms=JA_TAP_FORMS[pending.base]||[];
@@ -2383,7 +2536,10 @@ function tapFeedJa(ch){
     return;
   }
   if(S.tapJaPending)flushTapJaPending();
-  const forms=JA_TAP_FORMS[ch]||[];
+  const allForms=JA_TAP_FORMS[ch]||[];
+  const forms=S.jaKeyboard==="kana"
+    ?allForms.filter(f=>!"ぁぃぅぇぉっゃゅょゎ".includes(f))
+    :allForms;
   const expected=jaExpectedNextChars();
   if(forms.length&&!expected.has(ch)
     &&forms.some(f=>expected.has(f))){
@@ -2416,6 +2572,8 @@ function tapKeyInput(label,flick,dir){
   if(flick&&dir)ch=[...flick]["lurd".indexOf(dir)]||label;
   else if(label==="、。？！"&&dir)
     ch={l:"、",u:"。",r:"？",d:"！"}[dir]||"、";
+  else if(dir==="u"&&S.mode==="ja_romaji"
+    &&S.jaKeyboard==="kana"&&shiftChar)ch=shiftChar;
   else if(dir==="u"&&KB_SWIPE_UP[label])ch=KB_SWIPE_UP[label];
   else if(dir==="u"&&/^[a-z]$/.test(label))ch=label.toUpperCase();
   else if(S.shift&&shiftChar)ch=shiftChar;
@@ -2432,6 +2590,8 @@ function tapKeyInput(label,flick,dir){
     syncInputValue();renderAll();return;
   }
   if(label==="小ﾞﾟ"){tapFeedJa("ﾞ");syncInputValue();return;}
+  if(label==="゛"||label==="゜"){
+    tapFeedJa(label);syncInputValue();return;}
   if(S.mode==="ja_romaji"&&S.jaKeyboard!=="romaji")tapFeedJa(ch);
   else if(S.mode==="ko"){
     // Tapped jamo are deliberate keystrokes, but a syllable-initial
@@ -2458,6 +2618,68 @@ function tapKeyInput(label,flick,dir){
   }
   syncInputValue();
 }
+// ---- flick animation ----
+// Display-only feedback for the Japanese flick tenkey. On release
+// (or when a kana arrives from the native keyboard) the key
+// stretches toward the flick direction, the direction character
+// lights up, and the entered character pops out that way and
+// fades. A centre tap pops upward. Nothing here touches judging
+// or the guide, and every pop removes itself, so rapid flicking
+// cannot leave residue or block the next input.
+const FLICK_DIR_VEC={l:[-16,0],u:[0,-16],r:[16,0],d:[0,16],
+  "":[0,-12]};
+function animateFlickKey(key,dir,ch){
+  if(!key||!ch)return;
+  key.querySelectorAll(".kbFlickPop").forEach(el=>el.remove());
+  const [fx,fy]=FLICK_DIR_VEC[dir]||FLICK_DIR_VEC[""];
+  key.style.setProperty("--fx",fx+"px");
+  key.style.setProperty("--fy",fy+"px");
+  key.classList.remove("flick-anim");
+  void key.offsetWidth; // restart the animation on repeat flicks
+  key.classList.add("flick-anim");
+  const dirSpan=dir?key.querySelector(
+    ".kbFlick."+{l:"fl",u:"fu",r:"fr",d:"fd"}[dir]):null;
+  if(dirSpan)dirSpan.classList.add("dir-active");
+  const pop=document.createElement("span");
+  pop.className="kbFlickPop";
+  pop.textContent=ch;
+  pop.style.setProperty("--fx",fx+"px");
+  pop.style.setProperty("--fy",fy+"px");
+  key.appendChild(pop);
+  setTimeout(()=>{
+    pop.remove();
+    key.classList.remove("flick-anim");
+    if(dirSpan)dirSpan.classList.remove("dir-active");
+  },480);
+}
+// Animate the tenkey key a kana belongs to (native-keyboard
+// flicks): the direction is where the kana sits on its key
+// (い = left of あ, こ = down from か), centre for the base kana
+// and for dakuten/small forms typed from that key.
+function animateFlickChar(ch){
+  if(S.mode!=="ja_romaji"||S.jaKeyboard!=="flick"||!ch)return;
+  const el=$("keyboardView");
+  if(!el)return;
+  let label="",dir="";
+  outer:
+  for(const row of KB_JA_FLICK)for(const k of row){
+    if(k.flick&&k.flick.includes(ch)){
+      label=k.label;dir="lurd"[[...k.flick].indexOf(ch)];
+      break outer;
+    }
+    if(k.label===ch||k.match.includes(ch)){
+      label=k.label;dir="";break outer;
+    }
+  }
+  if(!label){
+    const punct={"、":"l","。":"u","？":"r","！":"d"};
+    if(punct[ch]){label="、。？！";dir=punct[ch];}
+    else return;
+  }
+  const key=[...el.querySelectorAll(".kbKey")]
+    .find(k=>k.dataset.label===label);
+  animateFlickKey(key,dir,ch);
+}
 function initKeyboardTap(){
   const el=$("keyboardView");
   if(!el||el.dataset.tapReady)return;
@@ -2470,19 +2692,59 @@ function initKeyboardTap(){
     starts.set(ev.pointerId,{key,x:ev.clientX,y:ev.clientY});
     key.classList.add("pressed");
   });
+  // While flicking on the tenkey, the key follows the finger a
+  // little and the character in the flick direction lights up,
+  // so the motion reads as a flick before the finger lifts.
+  el.addEventListener("pointermove",ev=>{
+    const start=starts.get(ev.pointerId);
+    if(!start||S.mode!=="ja_romaji"||S.jaKeyboard!=="flick")
+      return;
+    const dx=ev.clientX-start.x,dy=ev.clientY-start.y;
+    const cap=v=>Math.max(-18,Math.min(18,v));
+    start.key.classList.add("flick-drag");
+    start.key.style.transform=
+      `translate(${cap(dx)}px,${cap(dy)}px)`;
+    let dir="";
+    if(Math.max(Math.abs(dx),Math.abs(dy))>=14)
+      dir=Math.abs(dx)>=Math.abs(dy)?(dx<0?"l":"r"):(dy<0?"u":"d");
+    start.key.querySelectorAll(".kbFlick").forEach(sp=>
+      sp.classList.toggle("dir-active",
+        !!dir&&sp.classList.contains(
+          {l:"fl",u:"fu",r:"fr",d:"fd"}[dir])));
+  });
   const finish=(ev,cancelled)=>{
     const start=starts.get(ev.pointerId);
     if(!start)return;
     starts.delete(ev.pointerId);
-    start.key.classList.remove("pressed");
+    start.key.classList.remove("pressed","flick-drag");
+    start.key.style.transform="";
+    start.key.querySelectorAll(".kbFlick.dir-active")
+      .forEach(sp=>sp.classList.remove("dir-active"));
     if(cancelled)return;
     ev.preventDefault();
     const dx=ev.clientX-start.x,dy=ev.clientY-start.y;
     let dir="";
     if(Math.max(Math.abs(dx),Math.abs(dy))>=14)
       dir=Math.abs(dx)>=Math.abs(dy)?(dx<0?"l":"r"):(dy<0?"u":"d");
-    tapKeyInput(start.key.dataset.label||"",
-      start.key.dataset.flick||"",dir);
+    const label=start.key.dataset.label||"";
+    const flick=start.key.dataset.flick||"";
+    // Character this flick/tap enters, for the pop animation
+    // (captured before tapKeyInput consumes one-shot shift).
+    let popCh=label;
+    if(flick&&dir)popCh=[...flick]["lurd".indexOf(dir)]||label;
+    else if(label==="、。？！"&&dir)
+      popCh={l:"、",u:"。",r:"？",d:"！"}[dir]||"、";
+    else if(S.shift&&start.key.dataset.shift)
+      popCh=start.key.dataset.shift;
+    tapKeyInput(label,flick,dir);
+    // Flick release animation: re-query the key, since feeding
+    // may have rebuilt the keyboard (shift consumed, etc.).
+    if(S.mode==="ja_romaji"&&S.jaKeyboard==="flick"
+      &&label!=="⇧"&&label!=="⌫"){
+      const key=[...el.querySelectorAll(".kbKey")]
+        .find(k=>k.dataset.label===label);
+      animateFlickKey(key,dir,popCh);
+    }
   };
   el.addEventListener("pointerup",ev=>finish(ev,false));
   el.addEventListener("pointercancel",ev=>finish(ev,true));
@@ -2492,7 +2754,8 @@ function initKeyboardTap(){
 // ---- next-key hint bubble (shown under Butter on a mistake) ----
 let keyBubbleTimer=0;
 function nextKeyChar(){
-  if(S.tapJaPending)return "小ﾞﾟ";
+  if(S.tapJaPending)
+    return S.jaKeyboard==="kana"?jaPendingGuideChar():"小ﾞﾟ";
   if(S.mode==="ja_romaji")return jaGuide().bubble;
   if(S.mode==="ko"){
     const tok=koGuideChar();
@@ -2856,7 +3119,8 @@ function migrateLegacyStorage(){
 // Sub-keyboard select, separate from the mode choice. Its meaning
 // follows the current mode:
 //  * Japanese: keyboard *display* choice (romaji qwerty / flick
-//    tenkey), saved across launches; judging accepts both anyway.
+//    tenkey / JIS kana), saved across launches; judging accepts
+//    flick kana and romaji either way.
 //  * Chinese: simplified (pinyin) / traditional (zhuyin) choice.
 //    Picking the other script switches mode on the same phrase at
 //    the same confirmed position (switchZhMode, the same path the
@@ -2869,7 +3133,8 @@ function refreshJaKeyboardSelect(){
   if(S.mode==="ja_romaji"){
     if(label)label.textContent="日本語キーボード";
     sel.innerHTML=opt("romaji","ローマ字入力")
-      +opt("flick","フリック入力（テンキー）");
+      +opt("flick","フリック入力（テンキー）")
+      +opt("kana","かな入力");
     sel.value=S.jaKeyboard;
     sel.disabled=false;
   }else if(S.mode==="zh_pinyin"||S.mode==="zh_zhuyin"){
@@ -2916,7 +3181,8 @@ function initControls(){
   migrateLegacyStorage();
   try{
     const saved=localStorage.getItem("kanaTypingJaKeyboard");
-    S.jaKeyboard=saved==="romaji"?"romaji":"flick";
+    S.jaKeyboard=["romaji","flick","kana"].includes(saved)
+      ?saved:"flick";
   }catch(e){S.jaKeyboard="flick";}
   const jaKbSel=$("jaKbSel");
   jaKbSel.addEventListener("change",()=>{
@@ -2924,7 +3190,8 @@ function initControls(){
       selectZhScript(jaKbSel.value==="zh_zhuyin"
         ?"zh_zhuyin":"zh_pinyin");
     }else if(S.mode==="ja_romaji"){
-      S.jaKeyboard=jaKbSel.value==="romaji"?"romaji":"flick";
+      S.jaKeyboard=["romaji","flick","kana"]
+        .includes(jaKbSel.value)?jaKbSel.value:"flick";
       S.shift=false;S.shiftLock=false;
       try{localStorage.setItem("kanaTypingJaKeyboard",S.jaKeyboard);}catch(e){}
       renderKeyboard();
