@@ -68,7 +68,7 @@ body{
 /* Prompt and guide rows are always one line. Each row is a
    viewport over a max-content track with half a viewport of
    padding at both ends (see syncPromptScroll): a short row is
-   shown whole and centred, a long row scrolls smoothly as input
+   shown whole and centred, a long row scrolls instantly as input
    advances so the current character/unit stays in the middle --
    including the first and last characters, which the end padding
    lets reach the centre. overflow:hidden keeps the player from
@@ -76,7 +76,7 @@ body{
    works. The sentence and the reading/transcription row use the
    same calculation, so their current positions stay aligned. */
 #sentence,#reading,#transcription{flex:none; overflow:hidden;
-  white-space:nowrap; scroll-behavior:smooth; scrollbar-width:none;
+  white-space:nowrap; scroll-behavior:auto; scrollbar-width:none;
   container-type:inline-size}
 #sentence::-webkit-scrollbar,#reading::-webkit-scrollbar,
 #transcription::-webkit-scrollbar{display:none}
@@ -86,8 +86,10 @@ body{
   font-size:clamp(21px,5.8vw,36px); line-height:1.3; min-height:1.35em;
   text-shadow:0 1px 3px rgba(0,0,0,.55)}
 #sentenceTrack{text-align:center}
-#sentence .cur{text-decoration:underline; background:rgba(230,147,39,.35);
-  border-radius:4px}
+#sentence .cur{font-weight:900; text-decoration:underline;
+  text-decoration-thickness:3px; text-underline-offset:4px;
+  background:rgba(230,147,39,.68); border-radius:5px;
+  box-shadow:0 0 0 2px rgba(255,208,155,.95),0 2px 8px rgba(0,0,0,.45)}
 /* Korean: no katakana transcription row, so give the prompt itself
    a larger size (the one-line row scrolls, so the longest sentence
    no longer needs to wrap inside the compact layout). */
@@ -97,19 +99,28 @@ body{
 #readingTrack{display:flex; justify-content:center; gap:2px}
 .unit{flex:none; text-align:center; border-radius:4px; padding:1px 3px;
   min-width:34px}
-.unit.cur{background:rgba(223,150,47,.36)}
-.unit.cur .main{text-decoration:underline}
+.unit.cur{background:rgba(223,150,47,.58);
+  box-shadow:inset 0 0 0 2px rgba(255,208,155,.95),0 2px 8px rgba(0,0,0,.4)}
+.unit.cur .main{font-weight:900; text-decoration:underline;
+  text-decoration-thickness:3px; text-underline-offset:3px}
 .unit .main{font-size:22px; font-weight:700; line-height:1.25;
   text-shadow:0 1px 3px rgba(0,0,0,.5)}
 .unit .sub{font-size:13px; font-weight:600; letter-spacing:1px; line-height:1.4;
   color:rgba(238,244,238,.9); white-space:nowrap}
 .unit.pinyin .sub{font-size:17px}
 .unit .done{color:var(--done)}
-.unit .nextch{color:#ffd9a0; font-weight:800; text-decoration:underline}
+.unit .nextch{color:#fff; font-weight:900; text-decoration:underline;
+  text-decoration-thickness:2px; text-underline-offset:2px;
+  background:rgba(146,74,16,.72); border-radius:3px;
+  box-shadow:0 0 0 1px rgba(255,208,155,.9)}
 #transcription{text-align:center; font-size:18px; font-weight:600;
   letter-spacing:2px; color:rgba(238,244,238,.94); min-height:52px;
   line-height:52px; text-shadow:0 1px 3px rgba(0,0,0,.5)}
 #transcriptionTrack{text-align:center}
+#transcription .cur{font-weight:900; text-decoration:underline;
+  text-decoration-thickness:3px; text-underline-offset:4px;
+  background:rgba(230,147,39,.68); border-radius:5px;
+  box-shadow:0 0 0 2px rgba(255,208,155,.95),0 2px 8px rgba(0,0,0,.45)}
 #translation{flex:none; text-align:center; font-size:14px;
   color:rgba(220,232,222,.82); min-height:1.3em;
   text-shadow:0 1px 3px rgba(0,0,0,.55)}
@@ -448,7 +459,7 @@ body.kb-open #resultChar{width:100px;height:100px}
 <script>
 "use strict";
 const MODES=[
- {id:"ja_romaji",label:"日本語・フリック入力",lang:"ja",langName:"日本語",
+ {id:"ja_romaji",label:"日本語",lang:"ja",langName:"日本語",
   placeholder:"タップしてフリック入力"},
  {id:"en",label:"英語",lang:"en",langName:"英語",noConvert:true,
   placeholder:"タップしてqwerty入力"},
@@ -477,7 +488,7 @@ const MODES=[
 // user-visible naming, the saved mode id and the highscore/voice
 // storage keys use the unified "zh".
 const MODE_OPTIONS=[
- {id:"ja_romaji",label:"日本語・フリック入力"},
+ {id:"ja_romaji",label:"日本語"},
  {id:"en",label:"英語"},
  {id:"zh",label:"中国語"},
  {id:"ko",label:"韓国語"},
@@ -495,7 +506,7 @@ function saveModeChoice(){
 }
 // The two Japanese modes (ja_romaji / ja_kana) were identical on a
 // phone -- both are flick kana input -- so they are merged into the
-// single ja_romaji mode above ("日本語・フリック入力", kana reading
+// single ja_romaji mode above ("日本語", kana reading
 // row kept). The old ja_kana id may still sit in localStorage (saved
 // mode, per-mode voice, highscores); normalize it to ja_romaji so
 // nothing breaks and the old records carry over (see
@@ -2060,8 +2071,12 @@ function renderSentence(){
     // row. The scroll position still follows the confirmed unit
     // proportionally (see syncPromptScroll), so a long prompt
     // scrolls in step with its reading row.
-    [...d.s].forEach((ch,i)=>{
-      html+=`<span data-offset="${i}"`
+    const chars=[...d.s];
+    const unitCount=S.units.length;
+    const curAt=S.active&&!S.interstitial&&chars.length
+      ?Math.round((unitCount?confirmed/unitCount:0)*(chars.length-1)):-1;
+    chars.forEach((ch,i)=>{
+      html+=`<span${i===curAt?' class="cur"':""} data-offset="${i}"`
         +` style="color:${POS_COLORS[d.pos[i]]||INK}">${esc(ch)}</span>`;
     });
   }
@@ -2086,8 +2101,14 @@ function renderReading(){
     // One span per character so the transcription row can scroll
     // in step with the prompt (its current position is the same
     // confirmed-unit fraction of its length).
-    transTrack.innerHTML=[...(typeof d.r==="string"?d.r:"")]
-      .map((ch,i)=>`<span data-offset="${i}">${esc(ch)}</span>`).join("");
+    const transChars=[...(typeof d.r==="string"?d.r:"")];
+    const transConfirmed=S.input?effectiveInput().confirmed():0;
+    const transUnits=S.units.length;
+    const transCurAt=S.active&&!S.interstitial&&transChars.length
+      ?Math.round((transUnits?transConfirmed/transUnits:0)
+        *(transChars.length-1)):-1;
+    transTrack.innerHTML=transChars
+      .map((ch,i)=>`<span${i===transCurAt?' class="cur"':""} data-offset="${i}">${esc(ch)}</span>`).join("");
     return;
   }
   trans.hidden=true;transTrack.innerHTML="";
@@ -2126,7 +2147,7 @@ function renderReading(){
 // current character/unit sits in the middle of each row at the
 // same time and the rows never drift apart. A row whose content
 // fits the viewport is shown whole and centred (no scrolling as
-// input advances); a longer row scrolls smoothly with the current
+// input advances); a longer row scrolls instantly with the current
 // position centred. The track's half-viewport end padding (see
 // .scrollTrack) is what lets the first and last characters reach
 // the centre, and it makes the fits/centred arithmetic exact:
@@ -2154,18 +2175,11 @@ function centerPromptRow(viewport,target,instant){
     left=target.offsetLeft+target.offsetWidth/2-viewW/2;
     left=Math.max(0,Math.min(max,left));
   }
-  const reduced=window.matchMedia
-    &&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if(instant||reduced){
-    // scroll-behavior:smooth would animate even a direct
-    // scrollLeft assignment; suspend it for the reset so a new
-    // question/mode starts at its position, not gliding to it.
-    const prev=viewport.style.scrollBehavior;
-    viewport.style.scrollBehavior="auto";
-    viewport.scrollLeft=left;
-    viewport.style.scrollBehavior=prev;
-  }else if(typeof viewport.scrollTo==="function"){
-    try{viewport.scrollTo({left,behavior:"smooth"});}
+  // No scroll animation: jump straight to the centred position
+  // on every keystroke/reset (the current-position highlight is
+  // strengthened instead, so the eye can follow the jump).
+  if(typeof viewport.scrollTo==="function"){
+    try{viewport.scrollTo({left,behavior:"auto"});}
     catch(e){viewport.scrollLeft=left;}
   }else viewport.scrollLeft=left;
 }
