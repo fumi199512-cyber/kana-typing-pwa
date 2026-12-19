@@ -65,21 +65,36 @@ body{
 /* prompt */
 #modeLine{flex:none; text-align:center; font-size:12px; font-weight:700;
   color:rgba(238,244,238,.85); text-shadow:0 1px 3px rgba(0,0,0,.6)}
-#sentence{flex:none; text-align:center; font-weight:700; letter-spacing:2px;
+/* Prompt and guide rows are always one line. Each row is a
+   viewport over a max-content track with half a viewport of
+   padding at both ends (see syncPromptScroll): a short row is
+   shown whole and centred, a long row scrolls smoothly as input
+   advances so the current character/unit stays in the middle --
+   including the first and last characters, which the end padding
+   lets reach the centre. overflow:hidden keeps the player from
+   dragging the row out of sync; programmatic scrollLeft still
+   works. The sentence and the reading/transcription row use the
+   same calculation, so their current positions stay aligned. */
+#sentence,#reading,#transcription{flex:none; overflow:hidden;
+  white-space:nowrap; scroll-behavior:smooth; scrollbar-width:none;
+  container-type:inline-size}
+#sentence::-webkit-scrollbar,#reading::-webkit-scrollbar,
+#transcription::-webkit-scrollbar{display:none}
+.scrollTrack{position:relative; width:max-content; min-width:100%;
+  padding-inline:50%; padding-inline:50cqw}
+#sentence{text-align:center; font-weight:700; letter-spacing:2px;
   font-size:clamp(21px,5.8vw,36px); line-height:1.3; min-height:1.35em;
-  text-shadow:0 1px 3px rgba(0,0,0,.55); word-break:break-all}
+  text-shadow:0 1px 3px rgba(0,0,0,.55)}
+#sentenceTrack{text-align:center}
 #sentence .cur{text-decoration:underline; background:rgba(230,147,39,.35);
   border-radius:4px}
 /* Korean: no katakana transcription row, so give the prompt itself
-   a larger size (still capped so the longest sentence wraps inside
-   the compact keyboard-open layout). */
+   a larger size (the one-line row scrolls, so the longest sentence
+   no longer needs to wrap inside the compact layout). */
 #sentence.ko{font-size:clamp(30px,8vw,48px); line-height:1.25;
   letter-spacing:1px}
-#reading{flex:none; display:flex; justify-content:flex-start; gap:2px;
-  overflow-x:auto; overflow-y:hidden; min-height:52px; padding:2px 4px;
-  scrollbar-width:none}
-#reading::-webkit-scrollbar{display:none}
-#reading .spacer{flex:1 0 0}
+#reading{min-height:52px; padding:2px 0}
+#readingTrack{display:flex; justify-content:center; gap:2px}
 .unit{flex:none; text-align:center; border-radius:4px; padding:1px 3px;
   min-width:34px}
 .unit.cur{background:rgba(223,150,47,.36)}
@@ -91,10 +106,10 @@ body{
 .unit.pinyin .sub{font-size:17px}
 .unit .done{color:var(--done)}
 .unit .nextch{color:#ffd9a0; font-weight:800; text-decoration:underline}
-#transcription{flex:none; text-align:center; font-size:18px; font-weight:600;
+#transcription{text-align:center; font-size:18px; font-weight:600;
   letter-spacing:2px; color:rgba(238,244,238,.94); min-height:52px;
-  display:flex; align-items:center; justify-content:center;
-  text-shadow:0 1px 3px rgba(0,0,0,.5)}
+  line-height:52px; text-shadow:0 1px 3px rgba(0,0,0,.5)}
+#transcriptionTrack{text-align:center}
 #translation{flex:none; text-align:center; font-size:14px;
   color:rgba(220,232,222,.82); min-height:1.3em;
   text-shadow:0 1px 3px rgba(0,0,0,.55)}
@@ -178,36 +193,38 @@ button{font-family:inherit; cursor:pointer}
 .kbKey.miss{background:#8fd3f4; border-color:#e3f5ff; color:#0d3348;
   box-shadow:0 0 0 1px #e3f5ff,0 2px 6px rgba(0,0,0,.45)}
 .kbKey.pressed{filter:brightness(1.7)}
-/* Flick animation (Japanese tenkey): while the finger drags, the
-   key follows it a little and the flick character in that
-   direction lights up; on release the key stretches toward the
-   flick direction and the entered character pops out that way
-   and fades. Display only -- judging and the guide never wait
-   for it, and the pop element removes itself, so fast repeated
-   flicks cannot leave anything behind. */
+/* Key-pop animation (every mode/keyboard): the pressed key
+   stretches a little and the entered character pops out of it,
+   enlarged, and fades -- upward for a plain tap/keystroke, toward
+   the flick/swipe direction on the Japanese tenkey (where the key
+   also follows the dragging finger and the flick character in
+   that direction lights up). Display only -- judging and the
+   guide never wait for it, and the pop element removes itself,
+   so fast repeated input cannot leave anything behind. */
 .kbKey.flick-drag{z-index:4;filter:brightness(1.35)}
 .kbFlick.dir-active{color:#ffd09b;opacity:1}
 .kbFlick.fl.dir-active{transform:translateY(-50%) scale(1.7)}
 .kbFlick.fr.dir-active{transform:translateY(-50%) scale(1.7)}
 .kbFlick.fu.dir-active{transform:translateX(-50%) scale(1.7)}
 .kbFlick.fd.dir-active{transform:translateX(-50%) scale(1.7)}
-.kbKey.flick-anim{animation:flickKey .38s ease-out;z-index:4}
-@keyframes flickKey{
+.kbKey.key-anim{animation:keyStretch .38s ease-out;z-index:4}
+@keyframes keyStretch{
   35%{transform:translate(var(--fx,0),var(--fy,0)) scale(1.07)}
   100%{transform:translate(0,0) scale(1)}}
-.kbFlickPop{position:absolute;left:50%;top:50%;z-index:6;
+.kbKeyPop{position:absolute;left:50%;top:50%;z-index:6;
   pointer-events:none;font-size:20px;font-weight:900;line-height:1;
   color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.7),0 0 8px rgba(255,208,155,.9);
-  animation:flickPop .46s ease-out forwards}
-@keyframes flickPop{
+  animation:keyPop .46s ease-out forwards}
+@keyframes keyPop{
   0%{transform:translate(-50%,-50%) scale(.7);opacity:0}
   30%{transform:translate(calc(-50% + var(--fx,0px) * 1.5),
       calc(-50% + var(--fy,0px) * 1.5)) scale(1.3);opacity:1}
   100%{transform:translate(calc(-50% + var(--fx,0px) * 2.4),
       calc(-50% + var(--fy,0px) * 2.4)) scale(1.05);opacity:0}}
 @media (prefers-reduced-motion:reduce){
-  .kbKey.flick-anim,.kbFlickPop{animation:none}
-  .kbFlickPop{display:none}}
+  .kbKey.key-anim,.kbKeyPop{animation:none}
+  .kbKeyPop{display:none}
+  #sentence,#reading,#transcription{scroll-behavior:auto}}
 /* Shift key (bottom row): faint normally, lit while the shift face
    is showing, stronger while shift-locked (double-tap). */
 .kbKey.shiftKey{font-size:14px}
@@ -230,7 +247,7 @@ body.buttons-mode #keyboardView.tenkey .kbKey{height:52px;font-size:16px}
 body.buttons-mode #keyboardView.tenkey .kbKey.flick{height:64px}
 body.buttons-mode .kbKey.flick .kbMain{font-size:20px}
 body.buttons-mode .kbFlick{font-size:11px}
-body.buttons-mode .kbFlickPop{font-size:26px}
+body.buttons-mode .kbKeyPop{font-size:26px}
 body.buttons-mode #keyboardView.kana .kbKey{font-size:16px}
 body.buttons-mode #inputShell{height:40px}
 @media (max-height:540px){
@@ -321,7 +338,8 @@ body.kb-open .unit{min-width:28px;padding:0 2px}
 body.kb-open .unit .main{font-size:18px}
 body.kb-open .unit .sub{font-size:11px}
 body.kb-open .unit.pinyin .sub{font-size:14px}
-body.kb-open #transcription{font-size:15px;letter-spacing:1px}
+body.kb-open #transcription{font-size:15px;letter-spacing:1px;
+  line-height:40px}
 body.kb-open #translation{font-size:12px}
 body.kb-open #inputShell{height:40px}
 body.kb-open .nativeInput{font-size:17px}
@@ -372,9 +390,9 @@ body.kb-open #resultChar{width:100px;height:100px}
     <div id="combo"></div>
   </div>
   <div id="modeLine"></div>
-  <div id="sentence">読み込み中…</div>
-  <div id="reading"></div>
-  <div id="transcription" hidden></div>
+  <div id="sentence"><div id="sentenceTrack" class="scrollTrack">読み込み中…</div></div>
+  <div id="reading"><div id="readingTrack" class="scrollTrack"></div></div>
+  <div id="transcription" hidden><div id="transcriptionTrack" class="scrollTrack"></div></div>
   <div id="translation"></div>
   <div id="inputShell"><span class="dot">●</span><!-- one input per mode
     (created in JS): a separate field per language, each with its own
@@ -531,7 +549,7 @@ const S={
   lastEnterKeydownAt:0,lastEnterBeforeInputAt:0,
   koRaw:"",koExpected:[],koUnitEnds:[],koInputJamo:[],koMatched:0,
   koPendingWrong:0,tapJaPending:null,tapFeeding:0,preferTapKeyboard:false,
-  flickAnimSegment:"",flickAnimSuppress:0,
+  keyAnimSegment:"",keyAnimSuppress:0,promptScrollInstant:true,
 };
 const modeDef=()=>MODES.find(m=>m.id===S.mode);
 const curPhrase=()=>S.session[S.qIndex]||null;
@@ -1147,6 +1165,21 @@ function koSetRaw(raw){
   S.koRaw=raw;S.typed=raw;S.koInputJamo=jamo;S.koMatched=matched;
   const confirmed=S.koUnitEnds.filter(end=>end<=matched).length;
   if(S.input)S.input.states=[{index:confirmed,prefix:""}];
+  // Key-pop animation: the jamo stream grew (a keystroke landed)
+  // or its last jamo mutated in place (composition) -- pop that
+  // jamo out of its key, like every other mode. Deletions and
+  // unchanged re-reports (compositionend repeating the same raw
+  // text) do not animate; tap input animates the tapped key in
+  // the pointer handler instead.
+  if(!S.tapFeeding&&!S.silentFeed&&!S.keyAnimSuppress&&jamo.length
+    &&(growth>0||(growth===0
+      &&jamo[jamo.length-1]!==prevJamo[prevJamo.length-1]))){
+    const lastRaw=[...raw].at(-1)||"";
+    const popCh=growth>1&&lastRaw.codePointAt(0)>=0xac00
+      &&lastRaw.codePointAt(0)<0xac00+11172
+      ?lastRaw:jamo[jamo.length-1];
+    animateTypedChar(jamo[jamo.length-1],popCh);
+  }
   if(confirmWrong>0){
     addError("",confirmWrong);
   }else if(gain>0){
@@ -1372,6 +1405,7 @@ function switchZhMode(target){
   refreshVoiceOptions(false);
   refreshJaKeyboardSelect();
   updateInputAttrs();
+  S.promptScrollInstant=true; // new script, same position: no drift
   renderAll();
   if(S.active)focusInput();
   return true;
@@ -1380,15 +1414,6 @@ function feedString(str){
   // A pending tapped kana (か held for a possible dakuten) is
   // judged as-is before any non-tap input arrives.
   if(S.tapJaPending&&!S.tapFeeding)flushTapJaPending();
-  // Native-keyboard flick reaction: a kana arriving outside
-  // composition (direct commit) animates its tenkey key. During
-  // composition feedStablePrefix animates the composing kana
-  // instead, and finishComposition suppresses this hook so the
-  // committed kana does not animate twice. Tap input animates in
-  // the pointer handler, silent re-feeds never animate.
-  if(S.mode==="ja_romaji"&&S.jaKeyboard==="flick"&&!S.composing
-    &&!S.tapFeeding&&!S.silentFeed&&!S.flickAnimSuppress)
-    for(const ch of String(str||""))animateFlickChar(ch);
   const zhTarget=zhSwitchTarget(str);
   if(zhTarget){
     const wasActive=S.active;
@@ -1409,6 +1434,21 @@ function feedString(str){
   for(let i=0;i<chars.length;i++){
     if(!S.active||S.finished)return;
     if(S.interstitial){S.pending+=chars.slice(i).join("");return;}
+    // Key-pop animation for native-keyboard input in every mode
+    // (the flick tenkey's character pop, generalized): the key the
+    // character sits on stretches and the character pops out of
+    // it. Animated here, just before judging, so the guide state
+    // still identifies the key for characters with no key of their
+    // own (a committed hanzi, kana on the romaji display, ...).
+    // During composition feedStablePrefix animates the composing
+    // character instead (judging holds it back in ja/en/ru, and
+    // exact zh feeding passes through here with S.composing set),
+    // and finishComposition suppresses this hook so a commit does
+    // not animate twice. Tap input animates the tapped key in the
+    // pointer handler; silent re-feeds never animate. Korean
+    // animates from koSetRaw, where the jamo stream is known.
+    if(!S.composing&&!S.tapFeeding&&!S.silentFeed
+      &&!S.keyAnimSuppress)animateTypedChar(chars[i]);
     typeChar(chars[i]);
   }
 }
@@ -1486,20 +1526,30 @@ function feedStablePrefix(rawSegment){
   // and the next question has already loaded) must not feed its
   // remainder/commit into the new question as phantom mistakes.
   if(S.compGen&&S.compGen!==compGenKey())return;
-  // Flick reaction for the composing kana: the last character is
-  // held back from judging (か may still become が), but the
-  // tenkey key should react the moment the finger flicks, in the
-  // direction of the character that appeared (or mutated into).
-  if(S.mode==="ja_romaji"&&S.jaKeyboard==="flick"){
-    const prev=S.flickAnimSegment;
+  // Key-pop reaction for the composing character, in every mode:
+  // the last character may be held back from judging (か may still
+  // become が), but its key should react the moment it is pressed,
+  // in the direction of the character that appeared (or mutated
+  // into, on the flick tenkey). The pop is deferred until after
+  // feeding/rendering below, so a zh script switch triggered by
+  // this very character rebuilds the keyboard first and the pop
+  // lands on the new layout's key instead of being wiped with the
+  // old one. Deletions do not animate.
+  let animChar="";
+  {
+    const prev=S.keyAnimSegment;
     if(segment!==prev){
       const grew=segment.startsWith(prev)&&segment.length>prev.length;
       const mutated=segment.length===prev.length&&segment.length>0
         &&segment.slice(0,-1)===prev.slice(0,-1);
-      if(grew||mutated)animateFlickChar([...segment].at(-1));
-      S.flickAnimSegment=segment;
+      if(grew||mutated)animChar=[...segment].at(-1);
+      S.keyAnimSegment=segment;
     }
   }
+  const animateComposing=()=>{
+    if(animChar&&S.active&&!S.finished&&!S.silentFeed
+      &&!S.keyAnimSuppress)animateTypedChar(animChar);
+  };
   if(S.interstitial){
     // Sentence already complete: anything still arriving from this
     // composition is the commit of the finished sentence, not the
@@ -1526,11 +1576,13 @@ function feedStablePrefix(rawSegment){
     // tentativeGuideState) advances the keyboard view, bubble
     // target, reading row and sentence cursor immediately.
     if(S.active&&!S.finished)renderAll();
+    animateComposing();
     return; // last char may still change
   }
   const stable=exact?segment:chars.slice(0,-1).join("");
   if(stable===S.compFed){
     if(S.active&&!S.finished)renderAll();
+    animateComposing();
     return;
   }
   if(stable.startsWith(S.compFed)){
@@ -1573,6 +1625,7 @@ function feedStablePrefix(rawSegment){
   // Otherwise (Japanese conversion preview etc.) leave the fed
   // text as-is; compositionend reconciles the rest.
   if(S.active&&!S.finished)renderAll();
+  animateComposing();
 }
 // ---- tentative guide state ----
 // Judging holds the last composing character back in ja/en/ru
@@ -1670,16 +1723,32 @@ function beginComposition(el,fieldBase){
   S.compBase=fieldBase;
   S.compHistoryLen=S.history?S.history.length:0;
   S.compRawBase=S.mode==="ko"?S.koRaw:S.typed;
-  S.compSegment="";S.compFed="";S.flickAnimSegment="";
+  S.compSegment="";S.compFed="";S.keyAnimSegment="";
   S.compFedHist={0:S.compHistoryLen};
 }
 function finishComposition(el,ev){
   if(inputEls[S.mode]&&el!==inputEls[S.mode])return;
-  // The composing kana already animated in feedStablePrefix; do
-  // not animate it again when the commit feeds it here.
-  S.flickAnimSuppress++;
+  // The composing character already animated in feedStablePrefix;
+  // do not animate it again when the commit feeds it here. A
+  // commit that brings text no compositionupdate ever showed (a
+  // direct candidate commit, hanzi replacing the fed pinyin) has
+  // not animated yet: pop its last character now, while the guide
+  // still identifies the key it belongs to. Korean is exempt from
+  // the suppression: koSetRaw animates only on jamo-stream growth
+  // or mutation, so an already-animated commit does not repeat.
+  if(S.mode!=="ko"&&S.active&&!S.finished&&!S.interstitial
+    &&S.compGen===compGenKey()){
+    const segment=normalizeCompSegment(compositionSegment(el,ev));
+    const prev=S.keyAnimSegment;
+    if(segment&&segment!==prev
+      &&([...segment].length>=[...prev].length
+        ||/[\u3400-\u9fff]/.test(segment)))
+      animateTypedChar([...segment].at(-1));
+  }
+  if(S.mode==="ko"){finishCompositionInner(el,ev);return;}
+  S.keyAnimSuppress++;
   try{finishCompositionInner(el,ev);}
-  finally{S.flickAnimSuppress--;}
+  finally{S.keyAnimSuppress--;}
 }
 function finishCompositionInner(el,ev){
   const shouldEnter=S.enterAfterComposition;
@@ -1914,6 +1983,10 @@ function initNativeInput(){
     document.body.classList.toggle("kb-open",
       h<=540||h<window.innerHeight*0.78);
     window.scrollTo(0,0);
+    // Font sizes/widths just changed: re-centre the one-line
+    // prompt/guide rows at once instead of leaving them offset.
+    S.promptScrollInstant=true;
+    syncPromptScroll();
   };
   if(window.visualViewport)
     window.visualViewport.addEventListener("resize",fit);
@@ -1964,15 +2037,20 @@ function renderSentence(){
       else if(S.active&&!S.interstitial&&index===confirmed){
         color=base||CURRENT;deco=' class="cur"';
       }else color=base||INK;
-      html+=`<span${deco} style="color:${color}">${esc(ch)}</span>`;
+      html+=`<span${deco} data-unit="${index}" data-offset="${offset}"`
+        +` style="color:${color}">${esc(ch)}</span>`;
     });
   }else{
-    // Japanese kanji prompt: static POS colours, progress on reading row
+    // Japanese kanji prompt: static POS colours, progress on reading
+    // row. The scroll position still follows the confirmed unit
+    // proportionally (see syncPromptScroll), so a long prompt
+    // scrolls in step with its reading row.
     [...d.s].forEach((ch,i)=>{
-      html+=`<span style="color:${POS_COLORS[d.pos[i]]||INK}">${esc(ch)}</span>`;
+      html+=`<span data-offset="${i}"`
+        +` style="color:${POS_COLORS[d.pos[i]]||INK}">${esc(ch)}</span>`;
     });
   }
-  $("sentence").innerHTML=html;
+  $("sentenceTrack").innerHTML=html;
   $("sentence").classList.toggle("ko",S.mode==="ko");
   $("translation").textContent=d.t&&d.t!==d.s?d.t:"";
   $("modeLine").textContent=`${modeDef().label}　${Math.min(S.qIndex+1,10)} / 10 問`;
@@ -1980,27 +2058,32 @@ function renderSentence(){
 function renderReading(){
   const d=curData();if(!d)return;
   const reading=$("reading"),trans=$("transcription");
+  const readingTrack=$("readingTrack"),transTrack=$("transcriptionTrack");
   if(S.mode==="ko"){
     // No katakana transcription for Korean (the prompt is enlarged
     // instead); Russian keeps its Latin transcription below.
-    reading.hidden=true;reading.innerHTML="";
-    trans.hidden=true;trans.textContent="";
+    reading.hidden=true;readingTrack.innerHTML="";
+    trans.hidden=true;transTrack.innerHTML="";
     return;
   }
   if(S.mode==="ru"){
-    reading.hidden=true;reading.innerHTML="";trans.hidden=false;
-    trans.textContent=typeof d.r==="string"?d.r:"";
+    reading.hidden=true;readingTrack.innerHTML="";trans.hidden=false;
+    // One span per character so the transcription row can scroll
+    // in step with the prompt (its current position is the same
+    // confirmed-unit fraction of its length).
+    transTrack.innerHTML=[...(typeof d.r==="string"?d.r:"")]
+      .map((ch,i)=>`<span data-offset="${i}">${esc(ch)}</span>`).join("");
     return;
   }
-  trans.hidden=true;trans.textContent="";
+  trans.hidden=true;transTrack.innerHTML="";
   if(S.mode==="en"||!S.reading.length){
-    reading.hidden=true;reading.innerHTML="";return;
+    reading.hidden=true;readingTrack.innerHTML="";return;
   }
   reading.hidden=false;
   const eff=S.input?effectiveInput():null;
   const confirmed=eff?eff.confirmed():0;
   const partial=eff?eff.partial(confirmed):"";
-  let html='<div class="spacer"></div>';
+  let html="";
   S.reading.forEach((pair,index)=>{
     const[main,staticSub]=pair;
     const isCur=index===confirmed&&S.active&&!S.interstitial&&!S.finished;
@@ -2016,14 +2099,104 @@ function renderReading(){
       else if(isCur&&pos===done)subHtml+=`<span class="nextch">${esc(ch)}</span>`;
       else subHtml+=esc(ch);
     });
-    html+=`<div class="unit${S.mode==="zh_pinyin"?" pinyin":""}${isCur?" cur":""}">`
+    html+=`<div class="unit${S.mode==="zh_pinyin"?" pinyin":""}${isCur?" cur":""}"`
+      +` data-unit="${index}">`
       +`<div class="main" style="color:${mainColor}">${esc(main)}</div>`
       +(sub?`<div class="sub">${subHtml}</div>`:"")+`</div>`;
   });
-  html+='<div class="spacer"></div>';
-  reading.innerHTML=html;
-  const cur=reading.querySelector(".unit.cur");
-  if(cur)cur.scrollIntoView({block:"nearest",inline:"center"});
+  readingTrack.innerHTML=html;
+}
+// ---- one-line prompt/guide scrolling ----
+// Both rows share this calculation, so when both are long their
+// current character/unit sits in the middle of each row at the
+// same time and the rows never drift apart. A row whose content
+// fits the viewport is shown whole and centred (no scrolling as
+// input advances); a longer row scrolls smoothly with the current
+// position centred. The track's half-viewport end padding (see
+// .scrollTrack) is what lets the first and last characters reach
+// the centre, and it makes the fits/centred arithmetic exact:
+// track width = content width + one viewport width.
+function centerPromptRow(viewport,target,instant){
+  if(!viewport||viewport.hidden||!target)return;
+  const viewW=viewport.clientWidth;
+  if(!viewW)return;
+  // Pin the track's half-viewport end padding in px (the CSS
+  // 50cqw is the pre-JS approximation): percentage padding can be
+  // treated as zero in intrinsic sizing, which would shrink the
+  // track and leave the last character unable to reach centre.
+  const track=viewport.querySelector(".scrollTrack");
+  if(track){
+    const pad=(viewW/2)+"px";
+    if(track.style.paddingInline!==pad)track.style.paddingInline=pad;
+  }
+  const trackW=viewport.scrollWidth;
+  if(!viewW||!trackW)return;
+  const max=Math.max(0,trackW-viewW);
+  let left;
+  if(trackW-viewW<=viewW){
+    left=max/2; // content fits: whole row centred
+  }else{
+    left=target.offsetLeft+target.offsetWidth/2-viewW/2;
+    left=Math.max(0,Math.min(max,left));
+  }
+  const reduced=window.matchMedia
+    &&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(instant||reduced){
+    // scroll-behavior:smooth would animate even a direct
+    // scrollLeft assignment; suspend it for the reset so a new
+    // question/mode starts at its position, not gliding to it.
+    const prev=viewport.style.scrollBehavior;
+    viewport.style.scrollBehavior="auto";
+    viewport.scrollLeft=left;
+    viewport.style.scrollBehavior=prev;
+  }else if(typeof viewport.scrollTo==="function"){
+    try{viewport.scrollTo({left,behavior:"smooth"});}
+    catch(e){viewport.scrollLeft=left;}
+  }else viewport.scrollLeft=left;
+}
+function syncPromptScroll(){
+  const instant=S.promptScrollInstant;
+  S.promptScrollInstant=false;
+  const confirmed=S.input?effectiveInput().confirmed():0;
+  const unitCount=S.units.length;
+  const atUnit=unitCount
+    ?Math.min(confirmed,unitCount-1):0;
+  // Sentence: the current unit's first character when units map
+  // onto the prompt (en/zh/ko/ru, and Japanese placeholder/punct
+  // sentences); otherwise (Japanese kanji prompt) the character at
+  // the same confirmed-unit fraction of the prompt, so it scrolls
+  // in step with the reading row below it.
+  const sentence=$("sentence"),sTrack=$("sentenceTrack");
+  if(sentence&&sTrack&&sTrack.children.length){
+    let target=null;
+    if(S.sentenceMap)
+      target=[...sTrack.children]
+        .find(el=>Number(el.dataset.unit)===atUnit)
+        ||sTrack.children[sTrack.children.length-1];
+    else{
+      const frac=unitCount?confirmed/unitCount:0;
+      const at=Math.round(frac*(sTrack.children.length-1));
+      target=sTrack.children[Math.max(0,
+        Math.min(sTrack.children.length-1,at))];
+    }
+    centerPromptRow(sentence,target,instant);
+  }
+  // Reading row: the current unit itself.
+  const reading=$("reading"),rTrack=$("readingTrack");
+  if(reading&&!reading.hidden&&rTrack&&rTrack.children.length){
+    const target=rTrack.children[Math.min(atUnit,
+      rTrack.children.length-1)];
+    centerPromptRow(reading,target,instant);
+  }
+  // Russian transcription: the character at the same fraction.
+  const trans=$("transcription"),tTrack=$("transcriptionTrack");
+  if(trans&&!trans.hidden&&tTrack&&tTrack.children.length){
+    const frac=unitCount?confirmed/unitCount:0;
+    const at=Math.round(frac*(tTrack.children.length-1));
+    const target=tTrack.children[Math.max(0,
+      Math.min(tTrack.children.length-1,at))];
+    centerPromptRow(trans,target,instant);
+  }
 }
 function renderInput(){syncInputValue();}
 function updateCombo(pop=false){
@@ -2037,8 +2210,8 @@ function updateCombo(pop=false){
   }else el.classList.remove("show");
 }
 function renderAll(){
-  renderSentence();renderReading();renderInput();renderProgress();
-  renderKeyboard();
+  renderSentence();renderReading();syncPromptScroll();
+  renderInput();renderProgress();renderKeyboard();
 }
 
 
@@ -2618,67 +2791,146 @@ function tapKeyInput(label,flick,dir){
   }
   syncInputValue();
 }
-// ---- flick animation ----
-// Display-only feedback for the Japanese flick tenkey. On release
-// (or when a kana arrives from the native keyboard) the key
-// stretches toward the flick direction, the direction character
-// lights up, and the entered character pops out that way and
-// fades. A centre tap pops upward. Nothing here touches judging
-// or the guide, and every pop removes itself, so rapid flicking
-// cannot leave residue or block the next input.
-const FLICK_DIR_VEC={l:[-16,0],u:[0,-16],r:[16,0],d:[0,16],
+// ---- key-pop animation (all modes) ----
+// Display-only feedback, generalized from the Japanese flick
+// tenkey to every keyboard: the pressed key stretches a little
+// and the entered character pops out of it, enlarged, and fades
+// (toward the flick/swipe direction where there is one, upward
+// otherwise). Screen-button taps/swipes animate the tapped key in
+// the pointer handler; native-keyboard input animates the key the
+// typed character sits on (feedString / feedStablePrefix /
+// koSetRaw). Nothing here touches judging or the guide, and every
+// pop removes itself, so rapid input cannot leave residue or
+// block the next keystroke.
+const KEY_ANIM_DIR_VEC={l:[-16,0],u:[0,-16],r:[16,0],d:[0,16],
   "":[0,-12]};
-function animateFlickKey(key,dir,ch){
+function animateKey(key,dir,ch){
   if(!key||!ch)return;
-  key.querySelectorAll(".kbFlickPop").forEach(el=>el.remove());
-  const [fx,fy]=FLICK_DIR_VEC[dir]||FLICK_DIR_VEC[""];
+  key.querySelectorAll(".kbKeyPop").forEach(el=>el.remove());
+  const [fx,fy]=KEY_ANIM_DIR_VEC[dir]||KEY_ANIM_DIR_VEC[""];
   key.style.setProperty("--fx",fx+"px");
   key.style.setProperty("--fy",fy+"px");
-  key.classList.remove("flick-anim");
+  key.classList.remove("key-anim");
   void key.offsetWidth; // restart the animation on repeat flicks
-  key.classList.add("flick-anim");
+  key.classList.add("key-anim");
   const dirSpan=dir?key.querySelector(
     ".kbFlick."+{l:"fl",u:"fu",r:"fr",d:"fd"}[dir]):null;
   if(dirSpan)dirSpan.classList.add("dir-active");
   const pop=document.createElement("span");
-  pop.className="kbFlickPop";
+  pop.className="kbKeyPop";
   pop.textContent=ch;
   pop.style.setProperty("--fx",fx+"px");
   pop.style.setProperty("--fy",fy+"px");
   key.appendChild(pop);
   setTimeout(()=>{
     pop.remove();
-    key.classList.remove("flick-anim");
+    key.classList.remove("key-anim");
     if(dirSpan)dirSpan.classList.remove("dir-active");
   },480);
 }
-// Animate the tenkey key a kana belongs to (native-keyboard
-// flicks): the direction is where the kana sits on its key
-// (い = left of あ, こ = down from か), centre for the base kana
-// and for dakuten/small forms typed from that key.
-function animateFlickChar(ch){
-  if(S.mode!=="ja_romaji"||S.jaKeyboard!=="flick"||!ch)return;
+// Find the on-screen key a typed character sits on, in whatever
+// layout is showing: exact label, shift face (uppercase, symbols,
+// 쌍자모, small kana, ü, ...), flick direction characters (い =
+// left of あ, こ = down from か), then the key's match string
+// (physical-key alternatives like JCUKEN/dubeolsik/Dachen letters,
+// dakuten/small forms on their base key, punctuation forms).
+// Returns {key,dir} or null.
+function keyboardKeyForChar(raw){
   const el=$("keyboardView");
-  if(!el)return;
-  let label="",dir="";
-  outer:
-  for(const row of KB_JA_FLICK)for(const k of row){
-    if(k.flick&&k.flick.includes(ch)){
-      label=k.label;dir="lurd"[[...k.flick].indexOf(ch)];
-      break outer;
-    }
-    if(k.label===ch||k.match.includes(ch)){
-      label=k.label;dir="";break outer;
+  if(!el||!raw)return null;
+  const ch=[...String(raw)][0];
+  if(!ch)return null;
+  const keys=[...el.querySelectorAll(".kbKey")];
+  const byLabel=label=>keys.find(k=>k.dataset.label===label);
+  if(ch===" ")return {key:byLabel("␣"),dir:""};
+  if(ch==="\n"||PLACEHOLDER_TEXTS.has(ch)||"〜~".includes(ch))
+    return {key:byLabel("⏎"),dir:""};
+  const candidates=[ch];
+  const normalized=normalizeTypedChar(ch);
+  if(normalized)candidates.push(normalized.norm,normalized.ch);
+  candidates.push(ch.toLowerCase(),ch.toUpperCase());
+  const base=KB_BASE[S.mode];
+  if(base&&base[ch])candidates.push(base[ch]);
+  if(S.mode==="zh_zhuyin")
+    candidates.push({"´":"ˊ","`":"ˋ","·":"˙"}[ch]);
+  // Fullwidth/halfwidth punctuation forms of the same key.
+  for(const [half,full] of Object.entries(FULLWIDTH_PUNCT)){
+    if(ch===half)candidates.push(full);
+    if(ch===full)candidates.push(half);
+  }
+  const tries=[...new Set(candidates.filter(Boolean))];
+  for(const c of tries){
+    const key=byLabel(c);
+    if(key)return {key,dir:""};
+  }
+  for(const c of tries){
+    const key=keys.find(k=>k.dataset.shift===c);
+    if(key)return {key,dir:"u"};
+  }
+  for(const c of tries){
+    for(const key of keys){
+      const flick=key.dataset.flick||"";
+      if(flick.includes(c))
+        return {key,dir:"lurd"[[...flick].indexOf(c)]};
     }
   }
-  if(!label){
+  if(S.mode==="ja_romaji"&&S.jaKeyboard==="flick"){
     const punct={"、":"l","。":"u","？":"r","！":"d"};
-    if(punct[ch]){label="、。？！";dir=punct[ch];}
-    else return;
+    if(punct[ch])return {key:byLabel("、。？！"),dir:punct[ch]};
   }
-  const key=[...el.querySelectorAll(".kbKey")]
-    .find(k=>k.dataset.label===label);
-  animateFlickKey(key,dir,ch);
+  for(const c of tries){
+    const key=keys.find(k=>(k.dataset.match||"").includes(c));
+    if(key)return {key,dir:""};
+  }
+  // Romaji letters typed while the flick/kana display is showing
+  // have no label/match of their own: light the tenkey row the
+  // syllable belongs to, or the JIS key at that physical position.
+  if(S.mode==="ja_romaji"&&/^[a-z]$/i.test(ch)){
+    const letter=ch.toLowerCase();
+    if(S.jaKeyboard==="flick"){
+      const row={a:"あ",i:"あ",u:"あ",e:"あ",o:"あ",
+        k:"か",g:"か",c:"か",s:"さ",z:"さ",j:"さ",t:"た",d:"た",
+        n:"な",h:"は",b:"は",p:"は",f:"は",m:"ま",y:"や",r:"ら",
+        w:"わ",l:"小ﾞﾟ",x:"小ﾞﾟ"}[letter];
+      if(row)return {key:byLabel(row),dir:""};
+    }else if(S.jaKeyboard==="kana"){
+      const rows=["1234567890-^","qwertyuiop@[","asdfghjkl;:]",
+        "zxcvbnm,./\\"];
+      const kanaRows=["ぬふあうえおやゆよわほへ","たていすかんなにらせ゛゜",
+        "ちとしはきくまのりれけむ","つさそひこみもねるめろ"];
+      for(let r=0;r<rows.length;r++){
+        const at=rows[r].indexOf(letter);
+        if(at>=0&&kanaRows[r][at])
+          return {key:byLabel(kanaRows[r][at]),dir:""};
+      }
+    }
+  }
+  // A composed hangul syllable: its last jamo is the key just
+  // pressed (koSetRaw normally passes the jamo directly).
+  if(S.mode==="ko"&&ch.codePointAt(0)>=0xac00
+    &&ch.codePointAt(0)<0xac00+11172){
+    const jamo=koTokens(ch);
+    if(jamo.length)return keyboardKeyForChar(jamo[jamo.length-1]);
+  }
+  return null;
+}
+// Pop a typed character out of its key. Characters with no key of
+// their own in the current display -- a committed hanzi, kana
+// typed while the romaji display shows (or the reverse), a hangul
+// syllable -- pop out of the guide key instead, which is the key
+// that produced them.
+function animateTypedChar(raw,popCh){
+  if(!raw)return;
+  const ch=[...String(raw)][0];
+  if(!ch)return;
+  let found=keyboardKeyForChar(ch);
+  if(!found||!found.key){
+    const guide=nextKeyboardChar();
+    if(guide&&guide!==ch)found=keyboardKeyForChar(guide);
+  }
+  if(!found||!found.key)return;
+  const shown=popCh||(ch===" "?"␣":ch==="\n"?"⏎":ch);
+  animateKey(found.key,found.dir,shown);
 }
 function initKeyboardTap(){
   const el=$("keyboardView");
@@ -2728,22 +2980,34 @@ function initKeyboardTap(){
       dir=Math.abs(dx)>=Math.abs(dy)?(dx<0?"l":"r"):(dy<0?"u":"d");
     const label=start.key.dataset.label||"";
     const flick=start.key.dataset.flick||"";
-    // Character this flick/tap enters, for the pop animation
-    // (captured before tapKeyInput consumes one-shot shift).
+    // Character this tap/swipe enters, for the pop animation
+    // (captured before tapKeyInput consumes one-shot shift;
+    // mirrors the character selection in tapKeyInput).
     let popCh=label;
     if(flick&&dir)popCh=[...flick]["lurd".indexOf(dir)]||label;
     else if(label==="、。？！"&&dir)
       popCh={l:"、",u:"。",r:"？",d:"！"}[dir]||"、";
+    else if(dir==="u"&&S.mode==="ja_romaji"
+      &&S.jaKeyboard==="kana"&&start.key.dataset.shift)
+      popCh=start.key.dataset.shift;
+    else if(dir==="u"&&KB_SWIPE_UP[label])popCh=KB_SWIPE_UP[label];
+    else if(dir==="u"&&/^[a-z]$/.test(label))
+      popCh=label.toUpperCase();
     else if(S.shift&&start.key.dataset.shift)
       popCh=start.key.dataset.shift;
+    else if(label==="␣")popCh="␣";
+    else if(label==="⏎")popCh="⏎";
     tapKeyInput(label,flick,dir);
-    // Flick release animation: re-query the key, since feeding
-    // may have rebuilt the keyboard (shift consumed, etc.).
-    if(S.mode==="ja_romaji"&&S.jaKeyboard==="flick"
-      &&label!=="⇧"&&label!=="⌫"){
+    // Release animation in every mode: re-query the key, since
+    // feeding may have rebuilt the keyboard (shift consumed, zh
+    // script switched, ...). If the label no longer exists in the
+    // new layout (a shift-face Latin letter that switched zhuyin
+    // to pinyin), pop the character out of its key there instead.
+    if(label!=="⇧"&&label!=="⌫"){
       const key=[...el.querySelectorAll(".kbKey")]
         .find(k=>k.dataset.label===label);
-      animateFlickKey(key,dir,popCh);
+      if(key)animateKey(key,dir,popCh);
+      else animateTypedChar(popCh);
     }
   };
   el.addEventListener("pointerup",ev=>finish(ev,false));
@@ -2822,6 +3086,7 @@ function loadQuestion(speak=true){
   S.interstitial=false;S.tapJaPending=null;
   hideKeyBubble();
   updateInputAttrs();
+  S.promptScrollInstant=true; // new question: start centred, no glide
   renderAll();
   if(speak&&S.active)speakPrompt();
   if(S.active){
@@ -3294,7 +3559,7 @@ async function init(){
     const res=await fetch("data/game.json");
     DATA=await res.json();
   }catch(e){
-    $("sentence").textContent="例文データを読み込めませんでした";
+    $("sentenceTrack").textContent="例文データを読み込めませんでした";
     return;
   }
   initControls();initNativeInput();initKeyboardTap();
