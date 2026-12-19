@@ -131,6 +131,10 @@ button{font-family:inherit; cursor:pointer}
    none so it can never steal focus from the native keyboard. */
 #keyboardView{flex:none; width:min(680px,100%); margin:0 auto;
   display:flex; flex-direction:column; gap:2px; pointer-events:none}
+/* Japanese flick (tenkey) display: only 3 columns, so keep it
+   narrow like a phone tenkey instead of stretching full width. */
+#keyboardView.tenkey{width:min(360px,100%)}
+#keyboardView.tenkey .kbKey{height:24px;font-size:13px}
 .kbRow{display:flex; gap:2px; justify-content:center}
 .kbKey{flex:1 1 0; min-width:0; height:21px; display:flex;
   align-items:center; justify-content:center;
@@ -159,6 +163,11 @@ button{font-family:inherit; cursor:pointer}
 .ctl select{height:36px; width:100%; min-width:0; border-radius:7px; font-size:13px;
   background:rgba(17,22,19,.88); color:#f0f6f0;
   border:1px solid rgba(220,232,222,.4); padding:0 6px}
+.ctl select:disabled{opacity:.4}
+/* Four controls now (mode / Japanese keyboard / voice / rate):
+   give the two with long option labels a little more room. */
+#controls .ctl:nth-child(1),#controls .ctl:nth-child(2){flex-grow:1.35}
+#controls .ctl:nth-child(4){flex-grow:.8}
 /* result */
 #resultOverlay{position:fixed; inset:0; background:rgba(8,12,9,.55);
   display:none; align-items:flex-start; justify-content:center; z-index:10;
@@ -226,8 +235,10 @@ body.kb-open .nativeInput{font-size:17px}
 body.kb-open .nativeInput::placeholder{font-size:14px}
 body.kb-open .btn{min-height:34px;font-size:13px;padding:0 14px}
 body.kb-open #keyboardView{gap:1px;width:min(620px,100%)}
+body.kb-open #keyboardView.tenkey{width:min(320px,100%)}
 body.kb-open .kbRow{gap:1px}
 body.kb-open .kbKey{height:14px;font-size:9px;border-radius:3px}
+body.kb-open #keyboardView.tenkey .kbKey{height:16px;font-size:11px}
 body.kb-open #spacer{flex:0 0 2px}
 body.kb-open .ctl label{display:none}
 body.kb-open .ctl select{height:30px;font-size:12px}
@@ -261,6 +272,8 @@ body.kb-open #resultChar{width:100px;height:100px}
   <div id="controls">
     <div class="ctl"><label for="modeSel">言語・モード</label>
       <select id="modeSel"></select></div>
+    <div class="ctl"><label for="jaKbSel">日本語キーボード</label>
+      <select id="jaKbSel" title="日本語モードのキーボード表示（表示のみ）"></select></div>
     <div class="ctl"><label for="voiceSel">ボイス</label>
       <select id="voiceSel" title="対象言語の文の後に日本語訳を読み上げます"></select></div>
     <div class="ctl"><label for="rateSel">読み上げ速度</label>
@@ -354,7 +367,8 @@ class InputState{
 // ---- app state ----
 let DATA=null;
 const S={
-  mode:"ja_romaji",active:false,finished:false,interstitial:false,
+  mode:"ja_romaji",jaKeyboard:"flick",
+  active:false,finished:false,interstitial:false,
   session:[],qIndex:0,units:[],input:null,typed:"",
   errors:0,combo:0,maxCombo:0,keyCount:0,completedChars:0,completedLines:0,
   startedAt:0,groggyUntil:0,generation:0,comboTimer:0,
@@ -1490,11 +1504,18 @@ function renderAll(){
 // the next key to press highlighted -- the same character the
 // mistake bubble shows. It is pointer-events:none and never takes
 // focus, so the native keyboard is unaffected. Layout per mode:
-// ja = JIS kana, en/zh_pinyin = qwerty, zh_zhuyin = Dachen,
-// ko = dubeolsik, ru = JCUKEN. Each key's match string lists the
-// next-characters that light it (label char, physical-key letter,
-// punctuation forms). Placeholder (○〇～) lights the return key,
-// a word space lights the space bar.
+// en/zh_pinyin = qwerty, zh_zhuyin = Dachen, ko = dubeolsik,
+// ru = JCUKEN. Japanese is selectable (separate from the mode
+// choice, saved in localStorage): "romaji" shows qwerty and lights
+// the next romaji letter (こ -> k, then o), "flick" shows the phone
+// tenkey and lights the row key the next kana belongs to (こ/が ->
+// か key, っ -> た key). The old JIS kana layout is gone: nobody
+// types that way on a phone. Judging is unchanged either way --
+// flick kana and romaji are both accepted; this only switches the
+// display. Each key's match string lists the next-characters that
+// light it (label char, physical-key letter, punctuation forms).
+// Placeholder (○〇～) lights the return key, a word space lights
+// the space bar.
 const KB_K=(label,match,w=1)=>({label,match:match??label,w});
 const KB_BOTTOM=[KB_K("␣"," ",5),KB_K("⏎","\n",2)];
 const KB_QWERTY=[
@@ -1505,22 +1526,24 @@ const KB_QWERTY=[
   [..."zxcvbnm"].map(c=>KB_K(c))
     .concat([KB_K(",","，、,"),KB_K(".",".．"),KB_K("/","/?？")]),
   KB_BOTTOM];
+// Japanese flick tenkey (the usual phone layout). Each row key's
+// match string is every kana on that key, dakuten/handakuten/small
+// forms included, so が lights か and っ lights た. を・ん・ー are
+// on the わ key, punctuation on the 、。 key. The 小ﾞﾟ key itself
+// is never the guide target (the row key is lit instead), so its
+// match string is empty. No home-position marks here: a tenkey has
+// no home position.
+const KB_JA_FLICK=[
+  [KB_K("あ","あいうえおぁぃぅぇぉ"),KB_K("か","かきくけこがぎぐげご"),
+   KB_K("さ","さしすせそざじずぜぞ")],
+  [KB_K("た","たちつてとだぢづでどっ"),KB_K("な","なにぬねの"),
+   KB_K("は","はひふへほばびぶべぼぱぴぷぺぽ")],
+  [KB_K("ま","まみむめも"),KB_K("や","やゆよゃゅょ"),
+   KB_K("ら","らりるれろ")],
+  [KB_K("小ﾞﾟ",""),KB_K("わ","わをんーゎ"),
+   KB_K("、。？！","、。？！・「」")],
+  [KB_K("␣"," ",2),KB_K("⏎","\n",1)]];
 const KB_LAYOUTS={
-  ja_romaji:[
-    [KB_K("ぬ","ぬ1!！"),KB_K("ふ","ふ2"),KB_K("あ","あ3"),KB_K("う","う4"),
-     KB_K("え","え5"),KB_K("お","お6"),KB_K("や","や7"),KB_K("ゆ","ゆ8"),
-     KB_K("よ","よ9"),KB_K("わ","わ0を"),KB_K("ほ","ほ-"),KB_K("へ","へ^"),
-     KB_K("ー","ー¥")],
-    [KB_K("た","たq"),KB_K("て","てw"),KB_K("い","いe"),KB_K("す","すr"),
-     KB_K("か","かt"),KB_K("ん","んy"),KB_K("な","なu"),KB_K("に","にi"),
-     KB_K("ら","らo"),KB_K("せ","せp"),KB_K("゛","゛@"),KB_K("゜","゜[")],
-    [KB_K("ち","ちa"),KB_K("と","とs"),KB_K("し","しd"),KB_K("は","はf"),
-     KB_K("き","きg"),KB_K("く","くh"),KB_K("ま","まj"),KB_K("の","のk"),
-     KB_K("り","りl"),KB_K("れ","れ;"),KB_K("け","け:"),KB_K("む","む]")],
-    [KB_K("つ","つz"),KB_K("さ","さx"),KB_K("そ","そc"),KB_K("ひ","ひv"),
-     KB_K("こ","こb"),KB_K("み","みn"),KB_K("も","もm"),KB_K("ね","ね,、"),
-     KB_K("る","る.。"),KB_K("め","め/?？"),KB_K("ろ","ろ\\")],
-    KB_BOTTOM],
   en:KB_QWERTY,
   zh_pinyin:KB_QWERTY,
   zh_zhuyin:[
@@ -1565,21 +1588,56 @@ const KB_LAYOUTS={
      KB_K("ю","ю"),KB_K(".",".,，")],
     KB_BOTTOM],
 };
+function kbLayout(){
+  if(S.mode==="ja_romaji")
+    return S.jaKeyboard==="romaji"?KB_QWERTY:KB_JA_FLICK;
+  return KB_LAYOUTS[S.mode]||[];
+}
 // Next characters with no key of their own light their base key:
-// ja dakuten/handakuten/small kana -> the unvoiced/full-size key,
 // ko shifted jamo (ㄲㄸㅃㅆㅉㅒㅖ) -> the unshifted key, pinyin ü -> u,
-// zhuyin tone-mark spellings -> the tone keys.
+// zhuyin tone-mark spellings -> the tone keys. (Japanese needs no
+// table: the romaji guide is a qwerty letter, the flick guide is a
+// kana already listed on its row key.)
 const KB_BASE={
-  ja_romaji:Object.fromEntries(
-    [..."がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽぁぃぅぇぉっゃゅょゎ"]
-    .map((c,i)=>[c,"かきくけこさしすせそたちつてとはひふへほはひふへほあいうえおつやゆよわ"[i]])),
   ko:Object.fromEntries([... "ㄲㄸㅃㅆㅉㅒㅖ"]
     .map((c,i)=>[c,"ㄱㄷㅂㅅㅈㅐㅔ"[i]])),
   zh_pinyin:{"ü":"u"},
   zh_zhuyin:{"´":"ˊ","`":"ˋ","·":"˙"},
 };
+// Japanese next-key guide, following the selected display.
+// Returns {bubble, key}: bubble is what the mistake bubble shows,
+// key is the character matched against the layout's match strings.
+// Romaji: follow the romaji variant being typed (partial "k" of
+// こ -> "o"; っ is the single letter "t", ん is "nn", yoon units
+// follow their romaji string), so the guide tracks every keystroke.
+// Flick: the first kana of the unit, which lights its row key
+// (しょ -> さ key, が -> か key, っ -> た key, を/ん/ー -> わ key,
+// ？！、 -> 、。 key). Placeholder lights the return key in both.
+function jaGuide(){
+  // complete can be true while a shorter ambiguous state still
+  // points at the last unit (sentence-final ん typed "nn"); the
+  // question is done then, so no guide.
+  if(!S.input||S.input.complete)return {bubble:"",key:""};
+  const index=S.input.confirmed();
+  if(index>=S.units.length)return {bubble:"",key:""};
+  const [text,variants]=S.units[index];
+  if(PLACEHOLDER_TEXTS.has(text))return {bubble:"⏎",key:"\n"};
+  if(text===" ")return {bubble:"␣",key:" "};
+  if(S.jaKeyboard==="romaji"){
+    const partial=S.input.partial(index);
+    const ascii=variants.filter(v=>/^[\x20-\x7e]+$/.test(v));
+    const chosen=ascii.find(v=>partial&&v.startsWith(partial))
+      ||ascii[0]||variants[0]||"";
+    const at=partial&&chosen.startsWith(partial)?partial.length:0;
+    const ch=(chosen[at]||chosen[0]||"").toLowerCase();
+    return {bubble:ch===" "?"␣":ch,key:ch};
+  }
+  const ch=[...text][0]||"";
+  return {bubble:ch,key:ch};
+}
 function nextKeyboardChar(){
   if(S.finished||S.interstitial)return "";
+  if(S.mode==="ja_romaji")return jaGuide().key;
   if(S.mode==="ko"){
     // The jamo stream drops syllable-initial ㅇ, but the key to
     // press at a syllable boundary is still ㅇ (아 starts with ㅇ,
@@ -1601,20 +1659,24 @@ function nextKeyboardChar(){
   if(base&&base[ch])ch=base[ch];
   return ch;
 }
-let kbRenderedMode="";
+let kbRenderedKey="";
 // True while the mistake bubble is up: the correct key is shown in
 // light blue instead of the usual next-key highlight.
 let kbMiss=false;
 function renderKeyboard(){
   const el=$("keyboardView");
   if(!el)return;
-  if(kbRenderedMode!==S.mode){
-    kbRenderedMode=S.mode;
-    // Every layout's home row is row 2, and the F/J positions are
-    // its 4th and 7th keys (は/ま, f/j, ㄑ/ㄨ, ㄹ/ㅓ, а/о).
-    el.innerHTML=(KB_LAYOUTS[S.mode]||[]).map((row,ri)=>
+  const layoutKey=S.mode+(S.mode==="ja_romaji"?":"+S.jaKeyboard:"");
+  if(kbRenderedKey!==layoutKey){
+    kbRenderedKey=layoutKey;
+    const tenkey=S.mode==="ja_romaji"&&S.jaKeyboard!=="romaji";
+    el.classList.toggle("tenkey",tenkey);
+    // Every non-tenkey layout's home row is row 2, and the F/J
+    // positions are its 4th and 7th keys (f/j, ㄑ/ㄨ, ㄹ/ㅓ, а/о).
+    // The flick tenkey has no home position, so no marks there.
+    el.innerHTML=kbLayout().map((row,ri)=>
       '<div class="kbRow">'+row.map((k,ki)=>
-        `<div class="kbKey${ri===2&&(ki===3||ki===6)?" home":""}"`
+        `<div class="kbKey${!tenkey&&ri===2&&(ki===3||ki===6)?" home":""}"`
         +` data-match="${esc(k.match)}"`
         +` style="flex-grow:${k.w}">${esc(k.label)}</div>`).join("")
       +"</div>").join("");
@@ -1630,6 +1692,7 @@ function renderKeyboard(){
 // ---- next-key hint bubble (shown under Butter on a mistake) ----
 let keyBubbleTimer=0;
 function nextKeyChar(){
+  if(S.mode==="ja_romaji")return jaGuide().bubble;
   if(S.mode==="ko"){
     const tok=S.koExpected[S.koMatched];
     if(!tok)return "";
@@ -1942,8 +2005,32 @@ function migrateLegacyStorage(){
     localStorage.removeItem("kanaTypingVoice:ja_kana");
   }catch(e){}
 }
+// Japanese keyboard *display* choice (romaji qwerty / flick
+// tenkey), separate from the mode choice and saved across launches.
+// Only meaningful in Japanese mode, so the select is disabled (but
+// left in place, to avoid layout shift) in every other mode.
+function refreshJaKeyboardSelect(){
+  const sel=$("jaKbSel");
+  if(!sel)return;
+  sel.value=S.jaKeyboard;
+  sel.disabled=S.mode!=="ja_romaji";
+}
 function initControls(){
   migrateLegacyStorage();
+  try{
+    const saved=localStorage.getItem("kanaTypingJaKeyboard");
+    S.jaKeyboard=saved==="romaji"?"romaji":"flick";
+  }catch(e){S.jaKeyboard="flick";}
+  const jaKbSel=$("jaKbSel");
+  jaKbSel.innerHTML=[["romaji","ローマ字入力"],
+    ["flick","フリック入力（テンキー）"]]
+    .map(([v,l])=>`<option value="${v}">${l}</option>`).join("");
+  jaKbSel.addEventListener("change",()=>{
+    S.jaKeyboard=jaKbSel.value==="romaji"?"romaji":"flick";
+    try{localStorage.setItem("kanaTypingJaKeyboard",S.jaKeyboard);}catch(e){}
+    renderKeyboard();
+    if(S.active)focusInput();
+  });
   // Restore the saved mode; a legacy ja_kana (or anything unknown)
   // falls back to the merged Japanese mode instead of breaking.
   try{
@@ -1977,6 +2064,7 @@ function initControls(){
       refreshVoiceOptions();
     // preview first phrase of the mode
     S.session=[DATA.phrases[0]];
+    refreshJaKeyboardSelect();
     loadQuestion(false);updateCombo();
   });
   $("voiceSel").addEventListener("change",()=>{
@@ -2006,6 +2094,7 @@ function initControls(){
     if(ev.target===$("resultOverlay"))
       $("resultOverlay").classList.remove("show");});
   refreshVoiceOptions();
+  refreshJaKeyboardSelect();
 }
 async function init(){
   try{
