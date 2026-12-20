@@ -117,10 +117,10 @@ body{
   letter-spacing:2px; color:rgba(238,244,238,.94); min-height:52px;
   line-height:52px; text-shadow:0 1px 3px rgba(0,0,0,.5)}
 #transcriptionTrack{text-align:center}
-#transcription .cur{font-weight:900; text-decoration:underline;
-  text-decoration-thickness:3px; text-underline-offset:4px;
-  background:rgba(230,147,39,.68); border-radius:5px;
-  box-shadow:0 0 0 2px rgba(255,208,155,.95),0 2px 8px rgba(0,0,0,.45)}
+/* No current-position highlight on the Russian Latin transcription:
+   it is a reading aid only, not an input guide. The row still
+   scrolls so the current position stays centred (see
+   syncPromptScroll); the highlight lives on the Cyrillic prompt. */
 #translation{flex:none; text-align:center; font-size:14px;
   color:rgba(220,232,222,.82); min-height:1.3em;
   text-shadow:0 1px 3px rgba(0,0,0,.55)}
@@ -2378,15 +2378,12 @@ function renderReading(){
     reading.hidden=true;readingTrack.innerHTML="";trans.hidden=false;
     // One span per character so the transcription row can scroll
     // in step with the prompt (its current position is the same
-    // confirmed-unit fraction of its length).
+    // confirmed-unit fraction of its length). No highlight class:
+    // the Latin transcription is a reading aid, not an input
+    // guide, so it gets no current-position highlight.
     const transChars=[...(typeof d.r==="string"?d.r:"")];
-    const transConfirmed=S.input?effectiveInput().confirmed():0;
-    const transUnits=S.units.length;
-    const transCurAt=S.active&&!S.interstitial&&transChars.length
-      ?Math.round((transUnits?transConfirmed/transUnits:0)
-        *(transChars.length-1)):-1;
     transTrack.innerHTML=transChars
-      .map((ch,i)=>`<span${i===transCurAt?' class="cur"':""} data-offset="${i}">${esc(ch)}</span>`).join("");
+      .map((ch,i)=>`<span data-offset="${i}">${esc(ch)}</span>`).join("");
     return;
   }
   trans.hidden=true;transTrack.innerHTML="";
