@@ -241,6 +241,16 @@ button{font-family:inherit; cursor:pointer}
 /* Shift key (bottom row): faint normally, lit while the shift face
    is showing, stronger while shift-locked (double-tap). */
 .kbKey.shiftKey{font-size:14px}
+/* QWERTY co-legend on the zhuyin / dubeolsik / JCUKEN keys: the
+   physical key position in small type in the top-left corner, like
+   a real keycap. PC-only -- display:none here, turned on in the PC
+   media queries below (and forced back off while the native
+   keyboard is open, where keys shrink to phone-compact size). It
+   inherits the key colour at reduced opacity, so the next-key,
+   mistake and home-position faces carry it along without a fight. */
+.kbSub{display:none;position:absolute;left:5px;top:3px;
+  font-size:11px;font-weight:600;line-height:1;opacity:.62;
+  letter-spacing:0;pointer-events:none}
 .kbKey.shift-on{background:#965123;border-color:#ffd09b;color:#fff}
 .kbKey.shift-lock{background:#c47b3a;border-color:#fff;color:#fff;
   box-shadow:0 0 0 2px #ffd09b}
@@ -352,11 +362,11 @@ body.buttons-mode #inputShell{height:40px}
   #panel{max-width:1180px;gap:clamp(4px,.8vh,9px);
     padding:calc(clamp(8px,1.5vh,18px) + var(--safe-t)) 28px
       calc(clamp(8px,1.5vh,18px) + var(--safe-b))}
-  #progressWrap{height:clamp(70px,10.5vh,96px)}
+  #progressWrap{height:clamp(84px,12vh,108px)}
   #track{top:auto;bottom:10px;height:14px}
-  #runner{top:24px;
-    width:clamp(48px,6.8vh,64px);height:clamp(48px,6.8vh,64px)}
-  #badge{font-size:13px;padding:3px 10px}
+  #runner{top:22px;
+    width:clamp(60px,8.6vh,80px);height:clamp(60px,8.6vh,80px)}
+  #badge{font-size:14px;padding:3px 11px}
   #combo{font-size:clamp(22px,3.4vh,30px)}
   #keyBubble{top:calc(100% - 4px);font-size:24px}
   #modeLine{font-size:14px}
@@ -377,29 +387,31 @@ body.buttons-mode #inputShell{height:40px}
   .btn{min-height:clamp(42px,5.8vh,50px);font-size:17px;padding:0 26px}
   #keyboardView{width:min(940px,100%);gap:4px}
   .kbRow{gap:4px}
-  .kbKey{height:clamp(36px,5.8vh,58px);font-size:16px;border-radius:7px}
+  .kbKey{height:clamp(36px,5.8vh,58px);font-size:22px;border-radius:7px}
   #keyboardView.kana{width:min(1000px,100%)}
-  #keyboardView.kana .kbKey{font-size:15px}
+  #keyboardView.kana .kbKey{font-size:20px}
   #keyboardView.tenkey{width:min(470px,100%)}
-  #keyboardView.tenkey .kbKey{height:clamp(48px,7vh,70px);font-size:16px}
-  .kbKey.flick .kbMain{font-size:21px}
-  .kbFlick{font-size:12px}
+  #keyboardView.tenkey .kbKey{height:clamp(48px,7vh,70px);font-size:20px}
+  .kbKey.flick .kbMain{font-size:26px}
+  .kbFlick{font-size:13px}
+  .kbSub{display:block;font-size:12px}
   .kbFlick.fl{left:6px}
   .kbFlick.fr{right:6px}
-  .kbKey.shiftKey{font-size:18px}
-  .kbKeyPop{font-size:28px}
+  .kbKey.shiftKey{font-size:21px}
+  .kbKeyPop{font-size:32px}
   body.buttons-mode #keyboardView{width:min(980px,100%);gap:5px}
   body.buttons-mode .kbRow{gap:5px}
   body.buttons-mode .kbKey{height:clamp(48px,6.8vh,68px);
-    font-size:19px;border-radius:9px}
-  body.buttons-mode .kbKey.shiftKey{font-size:21px}
+    font-size:24px;border-radius:9px}
+  body.buttons-mode .kbKey.shiftKey{font-size:24px}
   body.buttons-mode #keyboardView.tenkey{width:min(500px,100%)}
   body.buttons-mode #keyboardView.tenkey .kbKey{
-    height:clamp(54px,7.6vh,78px);font-size:18px}
-  body.buttons-mode .kbKey.flick .kbMain{font-size:24px}
-  body.buttons-mode .kbFlick{font-size:13px}
-  body.buttons-mode .kbKeyPop{font-size:32px}
-  body.buttons-mode #keyboardView.kana .kbKey{font-size:18px}
+    height:clamp(54px,7.6vh,78px);font-size:22px}
+  body.buttons-mode .kbKey.flick .kbMain{font-size:28px}
+  body.buttons-mode .kbFlick{font-size:14px}
+  body.buttons-mode .kbSub{font-size:13px}
+  body.buttons-mode .kbKeyPop{font-size:36px}
+  body.buttons-mode #keyboardView.kana .kbKey{font-size:22px}
   body.buttons-mode #inputShell{height:clamp(40px,5.4vh,48px)}
   #settingsBtn{width:min(380px,100%)}
   #settingsOverlay{padding-top:calc(var(--safe-t) + 48px)}
@@ -420,9 +432,10 @@ body.buttons-mode #inputShell{height:40px}
   #panel{gap:clamp(7px,1vh,12px);
     padding:calc(clamp(14px,1.8vh,22px) + var(--safe-t)) 32px
       calc(clamp(14px,1.8vh,22px) + var(--safe-b))}
-  #progressWrap{height:clamp(92px,10vh,112px)}
-  #runner{top:24px;width:clamp(58px,7.2vh,76px);
-    height:clamp(58px,7.2vh,76px)}
+  #progressWrap{height:clamp(110px,12vh,132px)}
+  #runner{top:24px;width:clamp(76px,9vh,96px);
+    height:clamp(76px,9vh,96px)}
+  #badge{font-size:15px;padding:4px 12px}
   #sentence{font-size:clamp(42px,4.7vh,54px)}
   #sentence.ko{font-size:clamp(52px,5.8vh,66px)}
   #reading{min-height:clamp(64px,7vh,80px)}
@@ -436,21 +449,23 @@ body.buttons-mode #inputShell{height:40px}
   #translation{font-size:17px}
   #inputShell{height:clamp(54px,5.8vh,64px)}
   .btn{min-height:clamp(48px,5.2vh,56px);font-size:18px}
-  .kbKey{height:clamp(60px,6.4vh,74px);font-size:18px}
-  #keyboardView.kana .kbKey{font-size:17px}
+  .kbKey{height:clamp(60px,6.4vh,74px);font-size:25px}
+  #keyboardView.kana .kbKey{font-size:22px}
   #keyboardView.tenkey{width:min(520px,100%)}
   #keyboardView.tenkey .kbKey{height:clamp(68px,7.4vh,86px);
-    font-size:18px}
-  .kbKey.flick .kbMain{font-size:24px}
-  .kbFlick{font-size:13px}
+    font-size:22px}
+  .kbKey.flick .kbMain{font-size:29px}
+  .kbFlick{font-size:14px}
+  .kbSub{font-size:13px;left:6px;top:4px}
   body.buttons-mode .kbKey{height:clamp(68px,7.2vh,82px);
-    font-size:21px}
+    font-size:27px}
   body.buttons-mode #keyboardView.tenkey{width:min(540px,100%)}
   body.buttons-mode #keyboardView.tenkey .kbKey{
-    height:clamp(76px,8vh,92px);font-size:20px}
-  body.buttons-mode .kbKey.flick .kbMain{font-size:27px}
-  body.buttons-mode .kbFlick{font-size:14px}
-  body.buttons-mode #keyboardView.kana .kbKey{font-size:20px}
+    height:clamp(76px,8vh,92px);font-size:24px}
+  body.buttons-mode .kbKey.flick .kbMain{font-size:32px}
+  body.buttons-mode .kbFlick{font-size:15px}
+  body.buttons-mode .kbSub{font-size:14px}
+  body.buttons-mode #keyboardView.kana .kbKey{font-size:24px}
   body.buttons-mode #inputShell{height:clamp(48px,5.2vh,56px)}
 }
 /* Very tall windows (1440p monitors, large tablets in portrait):
@@ -466,9 +481,10 @@ body.buttons-mode #inputShell{height:40px}
     gap:clamp(12px,1.1vh,18px);
     padding:calc(clamp(22px,2vh,30px) + var(--safe-t)) 36px
       calc(clamp(22px,2vh,30px) + var(--safe-b))}
-  #progressWrap{height:clamp(112px,9vh,132px)}
-  #runner{top:26px;width:clamp(76px,6.8vh,96px);
-    height:clamp(76px,6.8vh,96px)}
+  #progressWrap{height:clamp(128px,10.5vh,156px)}
+  #runner{top:28px;width:clamp(92px,8vh,116px);
+    height:clamp(92px,8vh,116px)}
+  #badge{font-size:16px;padding:4px 13px}
   #modeLine{font-size:15px}
   #sentence{font-size:clamp(54px,4.6vh,66px)}
   #sentence.ko{font-size:clamp(64px,5.6vh,80px)}
@@ -484,21 +500,23 @@ body.buttons-mode #inputShell{height:40px}
   #inputShell{height:clamp(64px,5.4vh,76px)}
   .nativeInput{font-size:24px}
   .btn{min-height:clamp(56px,4.8vh,66px);font-size:19px}
-  .kbKey{height:clamp(72px,6.6vh,92px);font-size:20px}
-  #keyboardView.kana .kbKey{font-size:19px}
+  .kbKey{height:clamp(72px,6.6vh,92px);font-size:28px}
+  #keyboardView.kana .kbKey{font-size:25px}
   #keyboardView.tenkey{width:min(560px,100%)}
   #keyboardView.tenkey .kbKey{height:clamp(84px,7.6vh,106px);
-    font-size:20px}
-  .kbKey.flick .kbMain{font-size:27px}
-  .kbFlick{font-size:14px}
+    font-size:25px}
+  .kbKey.flick .kbMain{font-size:33px}
+  .kbFlick{font-size:16px}
+  .kbSub{font-size:15px;left:7px;top:5px}
   body.buttons-mode .kbKey{height:clamp(80px,7.4vh,100px);
-    font-size:23px}
+    font-size:30px}
   body.buttons-mode #keyboardView.tenkey{width:min(580px,100%)}
   body.buttons-mode #keyboardView.tenkey .kbKey{
-    height:clamp(88px,8vh,112px);font-size:22px}
-  body.buttons-mode .kbKey.flick .kbMain{font-size:30px}
-  body.buttons-mode .kbFlick{font-size:15px}
-  body.buttons-mode #keyboardView.kana .kbKey{font-size:22px}
+    height:clamp(88px,8vh,112px);font-size:27px}
+  body.buttons-mode .kbKey.flick .kbMain{font-size:36px}
+  body.buttons-mode .kbFlick{font-size:17px}
+  body.buttons-mode .kbSub{font-size:16px}
+  body.buttons-mode #keyboardView.kana .kbKey{font-size:27px}
   body.buttons-mode #inputShell{height:clamp(56px,4.8vh,68px)}
 }
 /* Compact layout while the native keyboard is open (body.kb-open is
@@ -541,6 +559,7 @@ body.kb-open #keyboardView.tenkey .kbKey{height:26px;font-size:11px}
 body.kb-open .kbKey.flick .kbMain{font-size:12px}
 body.kb-open .kbFlick{font-size:8px}
 body.kb-open #keyboardView.kana .kbKey{font-size:9px}
+body.kb-open .kbSub{display:none}
 body.kb-open .kbFlick.fl{left:2px}
 body.kb-open .kbFlick.fr{right:2px}
 body.kb-open .kbFlick.fu{top:1px}
@@ -575,10 +594,10 @@ body.kb-open #resultChar{width:100px;height:100px}
   :is(body,body.kb-open) #panel{gap:3px;
     padding:calc(5px + var(--safe-t)) 20px calc(5px + var(--safe-b))}
   :is(body,body.kb-open) #progressWrap{
-    height:clamp(48px,10.5vh,64px);margin-top:0}
+    height:clamp(56px,12vh,72px);margin-top:0}
   :is(body,body.kb-open) #track{top:auto;bottom:8px;height:12px}
-  :is(body,body.kb-open) #runner{top:16px;
-    width:clamp(36px,7.2vh,46px);height:clamp(36px,7.2vh,46px)}
+  :is(body,body.kb-open) #runner{top:15px;
+    width:clamp(44px,9vh,56px);height:clamp(44px,9vh,56px)}
   :is(body,body.kb-open) #badge{font-size:11px;padding:2px 8px}
   :is(body,body.kb-open) #combo{font-size:20px;top:0}
   :is(body,body.kb-open) #keyBubble{top:calc(100% - 2px);
@@ -609,27 +628,31 @@ body.kb-open #resultChar{width:100px;height:100px}
   :is(body,body.kb-open) #keyboardView.tenkey{width:min(440px,100%)}
   :is(body,body.kb-open) .kbRow{gap:3px}
   :is(body,body.kb-open) .kbKey{height:clamp(27px,6.2vh,42px);
-    font-size:15px;border-radius:6px}
-  :is(body,body.kb-open) #keyboardView.kana .kbKey{font-size:14px}
+    font-size:19px;border-radius:6px}
+  :is(body,body.kb-open) #keyboardView.kana .kbKey{font-size:17px}
   :is(body,body.kb-open) #keyboardView.tenkey .kbKey{
-    height:clamp(32px,6.9vh,48px);font-size:15px}
-  :is(body,body.kb-open) .kbKey.flick .kbMain{font-size:19px}
-  :is(body,body.kb-open) .kbFlick{font-size:11px}
-  :is(body,body.kb-open) .kbKey.shiftKey{font-size:17px}
-  :is(body,body.kb-open) .kbKeyPop{font-size:24px}
+    height:clamp(32px,6.9vh,48px);font-size:18px}
+  :is(body,body.kb-open) .kbKey.flick .kbMain{font-size:23px}
+  :is(body,body.kb-open) .kbFlick{font-size:12px}
+  :is(body,body.kb-open) .kbSub{display:block;font-size:10px;
+    left:4px;top:2px}
+  :is(body,body.kb-open) .kbKey.shiftKey{font-size:19px}
+  :is(body,body.kb-open) .kbKeyPop{font-size:28px}
   :is(body.buttons-mode,body.buttons-mode.kb-open) #keyboardView{
     width:min(920px,100%);gap:3px}
   :is(body.buttons-mode,body.buttons-mode.kb-open) #keyboardView.tenkey{
     width:min(470px,100%)}
   :is(body.buttons-mode,body.buttons-mode.kb-open) div.kbKey{
-    height:clamp(36px,7.6vh,52px);font-size:17px;border-radius:7px}
+    height:clamp(36px,7.6vh,52px);font-size:21px;border-radius:7px}
   :is(body.buttons-mode,body.buttons-mode.kb-open)
     #keyboardView.tenkey div.kbKey{
-    height:clamp(38px,7.4vh,54px);font-size:16px}
+    height:clamp(38px,7.4vh,54px);font-size:19px}
   :is(body.buttons-mode,body.buttons-mode.kb-open) .kbKey.flick .kbMain{
-    font-size:21px}
+    font-size:25px}
   :is(body.buttons-mode,body.buttons-mode.kb-open) .kbFlick{
-    font-size:12px}
+    font-size:13px}
+  :is(body.buttons-mode,body.buttons-mode.kb-open) .kbSub{
+    font-size:11px}
   :is(body.buttons-mode,body.buttons-mode.kb-open) #inputShell{
     height:clamp(32px,6.4vh,38px)}
   :is(body,body.kb-open) #settingsBtn{width:min(340px,100%)}
@@ -2262,6 +2285,7 @@ function initNativeInput(){
     // prompt/guide rows at once instead of leaving them offset.
     S.promptScrollInstant=true;
     syncPromptScroll();
+    renderProgress();
   };
   if(window.visualViewport)
     window.visualViewport.addEventListener("resize",fit);
@@ -2288,7 +2312,12 @@ function progressFraction(){
 function renderProgress(){
   const f=progressFraction();
   $("fill").style.width=(f*100)+"%";
-  const left=`max(32px, calc(6px + (100% - 12px) * ${f}))`;
+  // Clamp by Butter's own half-width so the enlarged PC runner is
+  // never clipped at either end of the track (32px on phones,
+  // where the runner is 58-64px).
+  const half=Math.max(32,($("runner").offsetWidth||64)/2);
+  const left=`clamp(${half}px, calc(6px + (100% - 12px) * ${f}),`
+    +` calc(100% - ${half}px))`;
   $("runner").style.left=left;
   $("badge").style.left=left;
   positionKeyBubble();
@@ -2759,7 +2788,7 @@ function nextKeyboardChar(){
 // until ⇧ is tapped again. Swipe-up alternates keep working too.
 const KB_SHIFT_GENERIC={"1":"!","2":"@","3":"#","4":"$","5":"%",
   "6":"^","7":"&","8":"*","9":"(","0":")","-":"_","=":"+",";":":",
-  "'":'"',",":"<",".":">","/":"?"};
+  "'":'"',",":"<",".":">","/":"?","[":"{","]":"}"};
 const KB_SHIFT_ZHUYIN={"ㄅ":"!","ㄉ":"@","ˇ":"#","ˋ":"$","ㄓ":"%",
   "ˊ":"^","˙":"&","ㄚ":"*","ㄞ":"(","ㄢ":")","ㄦ":"_",
   "ㄆ":"Q","ㄊ":"W","ㄍ":"E","ㄐ":"R","ㄔ":"T","ㄗ":"Y","ㄧ":"U",
@@ -2821,6 +2850,49 @@ function nextRawGuideChar(){
   const raw=nextKeyChar();
   return raw==="⏎"?"\n":raw==="␣"?" ":raw;
 }
+// QWERTY co-legend (PC only, see .kbSub): the physical key each
+// zhuyin (Dachen) / dubeolsik / JCUKEN key sits on, shown in small
+// type in the key's top-left corner so a PC player can find it on
+// their real keyboard (ㄆ=Q, ㅂ=Q, й=Q, ㄅ=1, х=[, б=,, ю=., the
+// Russian ./, key on /). Digit and punctuation keys whose label
+// already is the physical legend get no co-legend. On the shift
+// face the co-legend follows the shift: symbol positions show
+// their shifted symbol (ж/; -> Ж/:, э/' -> Э/", х/[ -> Х/{,
+// б/, -> Б/<, the Russian ./, key -> ,/?), letter positions keep
+// their (uppercase) letter, and digit positions keep the digit
+// under the shifted symbol (ㄅ -> ! with 1 in the corner). Where
+// the shift face already shows the letter itself (zhuyin ㄆ -> Q)
+// the duplicate corner legend is dropped.
+const KB_SUB={
+  zh_zhuyin:{"ㄅ":"1","ㄉ":"2","ˇ":"3","ˋ":"4","ㄓ":"5","ˊ":"6",
+    "˙":"7","ㄚ":"8","ㄞ":"9","ㄢ":"0","ㄦ":"-",
+    "ㄆ":"Q","ㄊ":"W","ㄍ":"E","ㄐ":"R","ㄔ":"T","ㄗ":"Y","ㄧ":"U",
+    "ㄛ":"I","ㄟ":"O","ㄣ":"P",
+    "ㄇ":"A","ㄋ":"S","ㄎ":"D","ㄑ":"F","ㄕ":"G","ㄘ":"H","ㄨ":"J",
+    "ㄜ":"K","ㄠ":"L","ㄤ":";",
+    "ㄈ":"Z","ㄌ":"X","ㄏ":"C","ㄒ":"V","ㄖ":"B","ㄙ":"N","ㄩ":"M",
+    "ㄝ":",","ㄡ":".","ㄥ":"/"},
+  ko:{"ㅂ":"Q","ㅈ":"W","ㄷ":"E","ㄱ":"R","ㅅ":"T","ㅛ":"Y","ㅕ":"U",
+    "ㅑ":"I","ㅐ":"O","ㅔ":"P",
+    "ㅁ":"A","ㄴ":"S","ㅇ":"D","ㄹ":"F","ㅎ":"G","ㅗ":"H","ㅓ":"J",
+    "ㅏ":"K","ㅣ":"L",
+    "ㅋ":"Z","ㅌ":"X","ㅊ":"C","ㅍ":"V","ㅠ":"B","ㅜ":"N","ㅡ":"M"},
+  ru:{"й":"Q","ц":"W","у":"E","к":"R","е":"T","н":"Y","г":"U",
+    "ш":"I","щ":"O","з":"P","х":"[","ъ":"]",
+    "ф":"A","ы":"S","в":"D","а":"F","п":"G","р":"H","о":"J",
+    "л":"K","д":"L","ж":";","э":"'",
+    "я":"Z","ч":"X","с":"C","м":"V","и":"B","т":"N","ь":"M",
+    "б":",","ю":".",".":"/"},
+};
+function kbSubLegend(label,shown){
+  const map=KB_SUB[S.mode];
+  const phys=map&&map[label];
+  if(!phys)return "";
+  let sub=phys;
+  if(S.shift&&KB_SHIFT_GENERIC[phys]&&!/^[0-9-]$/.test(phys))
+    sub=KB_SHIFT_GENERIC[phys];
+  return sub===shown?"":sub;
+}
 let kbRenderedKey="";
 // True while the mistake bubble is up: the correct key is shown in
 // light blue instead of the usual next-key highlight.
@@ -2850,13 +2922,15 @@ function renderKeyboard(){
         // its centre (tap) character is 、, so that is what shows
         // in the middle, with 、。？！ in small type around it.
         const centre=k.label==="、。？！"?"、":shown;
-        const inner=k.flick&&!(S.shift&&shiftChar)
+        const sub=kbSubLegend(k.label,shown);
+        const inner=(k.flick&&!(S.shift&&shiftChar)
           ?`<span class="kbMain">${esc(centre)}</span>`
             +[...k.flick].map((c,di)=>
               `<span class="kbFlick ${"fl fu fr fd".split(" ")[di]}">`
               +`${esc(c)}</span>`).join("")
           :(k.flick?`<span class="kbMain">${esc(shown)}</span>`
-            :esc(shown));
+            :esc(shown)))
+          +(sub?`<span class="kbSub">${esc(sub)}</span>`:"");
         return `<div class="kbKey${k.flick?" flick":""}`
           +`${k.label==="⇧"?" shiftKey":""}`
           +`${k.label==="⇧"&&S.shiftLock?" shift-lock"
@@ -2864,6 +2938,7 @@ function renderKeyboard(){
           +`${!tenkey&&ri===2&&(ki===3||ki===6)?" home":""}"`
           +` data-match="${esc(k.match)}" data-label="${esc(k.label)}"`
           +` data-shift="${esc(shiftChar)}"`
+          +(sub?` data-sub="${esc(sub)}"`:"")
           +(k.flick?` data-flick="${esc(k.flick)}"`:"")
           +` style="flex-grow:${k.w}">${inner}</div>`;
       }).join("")
