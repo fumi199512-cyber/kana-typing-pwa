@@ -269,7 +269,7 @@ button{font-family:inherit; cursor:pointer}
 .kbKey.shiftKey.miss{background:#8fd3f4;border-color:#e3f5ff;color:#0d3348;
   box-shadow:0 0 0 1px #e3f5ff,0 2px 6px rgba(0,0,0,.45)}
 /* Japanese flick tenkey guide: light only the character to type
-   and its immediate surroundings, not the whole button. Each
+   and a moderately wide area around it, not the whole button. Each
    tenkey key carries its characters as elements (centre kana
    .kbMain, flick characters .kbFlick, and the single-glyph keys
    小ﾞﾟ/⇧/␣/⏎/⌫ as .kbGlyph); renderKeyboard puts .char-next /
@@ -295,35 +295,35 @@ button{font-family:inherit; cursor:pointer}
   color:rgba(238,244,238,.88);box-shadow:none}
 #keyboardView.tenkey .kbKey.shift-on .kbGlyph{
   background:#965123;color:#fff;font-weight:900;
-  box-shadow:0 0 0 max(2px,.2em) #965123,
-    0 0 0 max(3.5px,.3em) #ffd09b,
-    0 0 10px max(3.5px,.3em) rgba(255,208,155,.55)}
+  box-shadow:0 0 0 max(3px,.27em) #965123,
+    0 0 0 max(5px,.42em) #ffd09b,
+    0 0 16px max(5px,.42em) rgba(255,208,155,.55)}
 #keyboardView.tenkey .kbKey.shift-lock .kbGlyph{
   background:#c47b3a;color:#fff;font-weight:900;
-  box-shadow:0 0 0 max(2px,.2em) #c47b3a,
-    0 0 0 max(4px,.34em) #fff,
-    0 0 12px max(4px,.34em) rgba(255,208,155,.8)}
+  box-shadow:0 0 0 max(3px,.27em) #c47b3a,
+    0 0 0 max(5.5px,.47em) #fff,
+    0 0 18px max(5.5px,.47em) rgba(255,208,155,.8)}
 #keyboardView.tenkey .kbKey .kbMain.char-next,
 #keyboardView.tenkey .kbKey .kbFlick.char-next,
 #keyboardView.tenkey .kbKey .kbGlyph.char-next{
   background:#965123;color:#fff;opacity:1;font-weight:900;
-  box-shadow:0 0 0 max(2px,.2em) #965123,
-    0 0 0 max(3.5px,.3em) #ffd09b,
-    0 0 12px max(3.5px,.3em) rgba(255,208,155,.7),
+  box-shadow:0 0 0 max(3px,.27em) #965123,
+    0 0 0 max(5px,.42em) #ffd09b,
+    0 0 17px max(5px,.42em) rgba(255,208,155,.7),
     0 2px 6px rgba(0,0,0,.45)}
 #keyboardView.tenkey .kbKey.shift-lock .kbGlyph.char-next{
   background:#c47b3a;
-  box-shadow:0 0 0 max(2px,.2em) #c47b3a,
-    0 0 0 max(4px,.34em) #fff,
-    0 0 12px max(4px,.34em) rgba(255,208,155,.8),
+  box-shadow:0 0 0 max(3px,.27em) #c47b3a,
+    0 0 0 max(5.5px,.47em) #fff,
+    0 0 18px max(5.5px,.47em) rgba(255,208,155,.8),
     0 2px 6px rgba(0,0,0,.45)}
 #keyboardView.tenkey .kbKey .kbMain.char-miss,
 #keyboardView.tenkey .kbKey .kbFlick.char-miss,
 #keyboardView.tenkey .kbKey .kbGlyph.char-miss{
   background:#8fd3f4;color:#0d3348;opacity:1;font-weight:900;
-  box-shadow:0 0 0 max(2px,.2em) #8fd3f4,
-    0 0 0 max(3.5px,.3em) #e3f5ff,
-    0 0 12px max(3.5px,.3em) rgba(227,245,255,.75),
+  box-shadow:0 0 0 max(3px,.27em) #8fd3f4,
+    0 0 0 max(5px,.42em) #e3f5ff,
+    0 0 17px max(5px,.42em) rgba(227,245,255,.75),
     0 2px 6px rgba(0,0,0,.45)}
 /* Screen-button input method: the on-screen keyboard becomes the
    real keyboard, so keys grow to a tappable size (52px rows; the
