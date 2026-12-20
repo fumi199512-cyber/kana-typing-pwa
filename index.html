@@ -268,6 +268,63 @@ button{font-family:inherit; cursor:pointer}
   box-shadow:0 0 0 2px #ffd09b}
 .kbKey.shiftKey.miss{background:#8fd3f4;border-color:#e3f5ff;color:#0d3348;
   box-shadow:0 0 0 1px #e3f5ff,0 2px 6px rgba(0,0,0,.45)}
+/* Japanese flick tenkey guide: light only the character to type
+   and its immediate surroundings, not the whole button. Each
+   tenkey key carries its characters as elements (centre kana
+   .kbMain, flick characters .kbFlick, and the single-glyph keys
+   小ﾞﾟ/⇧/␣/⏎/⌫ as .kbGlyph); renderKeyboard puts .char-next /
+   .char-miss on the one character element that is next (こ lights
+   the small こ under か, か lights the centre か, が lights the
+   centre か that is pressed first, っ lights the small つ), and
+   the pill below paints a rounded highlight around just that
+   glyph. The box-shadow spread does the painting, so nothing
+   moves. Colours match the whole-key guide elsewhere: brown-
+   orange for next, light blue after a mistake. The shift face
+   state follows the same rule -- ⇧ itself stays a plain key and
+   only its glyph lights (stronger while locked) -- so no tenkey
+   button ever lights as a whole for the guide. Other layouts
+   keep the whole-key .next/.miss faces above. The flick drag /
+   pop animation is untouched: a highlighted flick character
+   still scales up with .dir-active, pill and all. */
+#keyboardView.tenkey .kbMain,#keyboardView.tenkey .kbFlick,
+#keyboardView.tenkey .kbGlyph{border-radius:999px}
+#keyboardView.tenkey .kbKey.shift-on,
+#keyboardView.tenkey .kbKey.shift-lock{
+  background:rgba(13,17,14,.55);
+  border-color:rgba(220,232,222,.28);
+  color:rgba(238,244,238,.88);box-shadow:none}
+#keyboardView.tenkey .kbKey.shift-on .kbGlyph{
+  background:#965123;color:#fff;font-weight:900;
+  box-shadow:0 0 0 max(2px,.2em) #965123,
+    0 0 0 max(3.5px,.3em) #ffd09b,
+    0 0 10px max(3.5px,.3em) rgba(255,208,155,.55)}
+#keyboardView.tenkey .kbKey.shift-lock .kbGlyph{
+  background:#c47b3a;color:#fff;font-weight:900;
+  box-shadow:0 0 0 max(2px,.2em) #c47b3a,
+    0 0 0 max(4px,.34em) #fff,
+    0 0 12px max(4px,.34em) rgba(255,208,155,.8)}
+#keyboardView.tenkey .kbKey .kbMain.char-next,
+#keyboardView.tenkey .kbKey .kbFlick.char-next,
+#keyboardView.tenkey .kbKey .kbGlyph.char-next{
+  background:#965123;color:#fff;opacity:1;font-weight:900;
+  box-shadow:0 0 0 max(2px,.2em) #965123,
+    0 0 0 max(3.5px,.3em) #ffd09b,
+    0 0 12px max(3.5px,.3em) rgba(255,208,155,.7),
+    0 2px 6px rgba(0,0,0,.45)}
+#keyboardView.tenkey .kbKey.shift-lock .kbGlyph.char-next{
+  background:#c47b3a;
+  box-shadow:0 0 0 max(2px,.2em) #c47b3a,
+    0 0 0 max(4px,.34em) #fff,
+    0 0 12px max(4px,.34em) rgba(255,208,155,.8),
+    0 2px 6px rgba(0,0,0,.45)}
+#keyboardView.tenkey .kbKey .kbMain.char-miss,
+#keyboardView.tenkey .kbKey .kbFlick.char-miss,
+#keyboardView.tenkey .kbKey .kbGlyph.char-miss{
+  background:#8fd3f4;color:#0d3348;opacity:1;font-weight:900;
+  box-shadow:0 0 0 max(2px,.2em) #8fd3f4,
+    0 0 0 max(3.5px,.3em) #e3f5ff,
+    0 0 12px max(3.5px,.3em) rgba(227,245,255,.75),
+    0 2px 6px rgba(0,0,0,.45)}
 /* Screen-button input method: the on-screen keyboard becomes the
    real keyboard, so keys grow to a tappable size (52px rows; the
    flick tenkey's keys uniformly 62px with bigger flick
@@ -679,6 +736,11 @@ body.kb-open #resultChar{width:100px;height:100px}
 @media (hover:hover) and (pointer:fine){
   .kbKey:hover:not(.next):not(.miss):not(.pressed){
     filter:brightness(1.35)}
+  /* On the flick tenkey the guide key carries no .next/.miss (only
+     its character lights), so keep the whole-key hover brightening
+     off it too -- the character pill is the highlight there. */
+  #keyboardView.tenkey .kbKey:hover:has(.char-next,.char-miss){
+    filter:none}
   .btn:hover:not(:disabled){filter:brightness(1.2)}
 }
 </style>
@@ -2736,8 +2798,10 @@ function renderAll(){
 // ru = JCUKEN. Japanese is selectable (separate from the mode
 // choice, saved in localStorage): "romaji" shows qwerty and lights
 // the next romaji letter (こ -> k, then o), "flick" shows the phone
-// tenkey and lights the row key the next kana belongs to (こ/が ->
-// か key, っ -> た key), "kana" shows the PC JIS kana layout and
+// tenkey and lights only the next kana itself on its row key
+// (こ -> the small こ under か, が -> the centre か pressed first,
+// っ -> the small つ; see flickGuideCharEl), "kana" shows the PC
+// JIS kana layout and
 // lights the key the next kana sits on (が -> か key, then the ゛
 // key; っ/を/？ are on the shift face, so ⇧ lights together with
 // their key). Judging is unchanged either way --
@@ -2880,9 +2944,12 @@ const KB_BASE={
 // Romaji: follow the romaji variant being typed (partial "k" of
 // こ -> "o"; っ is the single letter "t", ん is "nn", yoon units
 // follow their romaji string), so the guide tracks every keystroke.
-// Flick: the first kana of the unit, which lights its row key
-// (しょ -> さ key, が -> か key, っ -> た key, を/ん/ー -> わ key,
-// ？！、 -> 、。 key). Placeholder lights the return key in both.
+// Flick: the first kana of the unit; on the tenkey only that
+// kana (or the base kana pressed first for a dakuten/small form)
+// lights, not the whole button (しょ -> small し, が -> centre
+// か, っ -> small つ, を/ん/ー -> the わ key's small characters,
+// ？！、 -> the 、。？！ key's small/centre characters).
+// Placeholder lights the return key in both.
 function jaGuide(){
   // complete can be true while a shorter ambiguous state still
   // points at the last unit (sentence-final ん typed "nn"); the
@@ -3110,6 +3177,32 @@ let kbRenderedKey="";
 // True while the mistake bubble is up: the correct key is shown in
 // light blue instead of the usual next-key highlight.
 let kbMiss=false;
+// On the flick tenkey the guide lights only the character to type
+// and its surroundings (see the .char-next/.char-miss CSS), so
+// resolve which character element of the guide key that is:
+//  * the exact character as displayed -- centre kana, one of the
+//    small flick characters, the shift-face character, or a
+//    single-glyph key's label. DOM order puts the centre first,
+//    so 、 (centre and left flick) lights the centre;
+//  * a dakuten/handakuten/small form lights the base kana that
+//    is pressed first (が -> centre か, ぎ -> small き, っ ->
+//    small つ, ぱ -> centre は, ょ -> small よ);
+//  * otherwise the key's main glyph stands in: ␣/⏎/⇧ for
+//    space/return/the shift-release guide, 小ﾞﾟ for the pending-
+//    mutation guide (ﾞ), and the centre glyph while the shift
+//    face hides the row's kana (か expected, が showing).
+function flickGuideCharEl(keyEl,ch){
+  const chars=[...keyEl.querySelectorAll(".kbMain,.kbFlick,.kbGlyph")];
+  if(!chars.length)return null;
+  const byChar=c=>chars.find(sp=>sp.dataset.char===c);
+  let el=ch&&byChar(ch);
+  if(el)return el;
+  const base=ch&&(JA_PENDING_FORMS[ch]||[])[0];
+  if(base&&(el=byChar(base)))return el;
+  const alias={"?":"？","!":"！","・":"、"}[ch];
+  if(alias&&(el=byChar(alias)))return el;
+  return keyEl.querySelector(".kbMain,.kbGlyph")||chars[0];
+}
 function renderKeyboard(){
   const el=$("keyboardView");
   if(!el)return;
@@ -3136,13 +3229,25 @@ function renderKeyboard(){
         // in the middle, with 、。？！ in small type around it.
         const centre=k.label==="、。？！"?"、":shown;
         const sub=kbSubLegend(k.label,shown);
+        // Every character on a tenkey key is its own element with
+        // data-char, so the guide can light just that character
+        // (flickGuideCharEl). The single-glyph tenkey keys
+        // (小ﾞﾟ/⇧/␣/⏎/⌫) get a .kbGlyph wrapper for the same
+        // reason; other layouts keep their plain label text and
+        // whole-key highlight.
         const inner=(k.flick&&!(shiftFaceOn()&&shiftChar)
-          ?`<span class="kbMain">${esc(centre)}</span>`
+          ?`<span class="kbMain" data-char="${esc(centre)}">`
+            +`${esc(centre)}</span>`
             +[...k.flick].map((c,di)=>
-              `<span class="kbFlick ${"fl fu fr fd".split(" ")[di]}">`
-              +`${esc(c)}</span>`).join("")
-          :(k.flick?`<span class="kbMain">${esc(shown)}</span>`
-            :esc(shown)))
+              `<span class="kbFlick ${"fl fu fr fd".split(" ")[di]}"`
+              +` data-char="${esc(c)}">${esc(c)}</span>`).join("")
+          :(k.flick
+            ?`<span class="kbMain" data-char="${esc(shown)}">`
+              +`${esc(shown)}</span>`
+            :(tenkey
+              ?`<span class="kbGlyph" data-char="${esc(shown)}">`
+                +`${esc(shown)}</span>`
+              :esc(shown))))
           +(sub?`<span class="kbSub">${esc(sub)}</span>`:"");
         return `<div class="kbKey${k.flick?" flick":""}`
           +`${k.label==="⇧"?" shiftKey":""}`
@@ -3179,13 +3284,26 @@ function renderKeyboard(){
     &&raw!==" "&&raw!=="\n"&&!needShift&&shiftFaceOn()
     &&![...el.querySelectorAll(".kbKey")]
       .some(k=>k.dataset.shift===raw);
+  const tenkey=S.mode==="ja_romaji"&&S.jaKeyboard==="flick";
   el.querySelectorAll(".kbKey").forEach(k=>{
     const isShiftKey=k.dataset.label==="⇧";
     const isNext=releaseGuide?isShiftKey
       :((!!ch&&k.dataset.match.includes(ch))
         ||(needShift&&isShiftKey));
-    k.classList.toggle("next",isNext);
-    k.classList.toggle("miss",isNext&&kbMiss);
+    if(tenkey){
+      // Flick tenkey: never light the whole button -- only the
+      // character to type and its surroundings (.char-next, or
+      // .char-miss in light blue while the mistake bubble is up).
+      k.classList.remove("next","miss");
+      const target=isNext?flickGuideCharEl(k,ch):null;
+      k.querySelectorAll(".kbMain,.kbFlick,.kbGlyph").forEach(sp=>{
+        sp.classList.toggle("char-next",sp===target);
+        sp.classList.toggle("char-miss",sp===target&&kbMiss);
+      });
+    }else{
+      k.classList.toggle("next",isNext);
+      k.classList.toggle("miss",isNext&&kbMiss);
+    }
   });
 }
 
