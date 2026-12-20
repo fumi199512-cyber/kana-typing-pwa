@@ -333,6 +333,174 @@ body.buttons-mode #inputShell{height:40px}
   .metric{padding:6px 10px}
   .metric .v{font-size:16px}
 }
+/* PC / wide-window layout. The phone layout above caps the guide
+   keyboard at 21px keys (36px tenkey) inside a 680px strip, which
+   on a desktop monitor is a thin ribbon under a mostly empty
+   panel. From 768px wide the panel, prompt, reading row, input
+   and buttons all grow, and -- the main ask -- the keyboard keys
+   become properly tall (guide keys ~42-58px, tenkey ~50-70px,
+   screen-button keys ~49-68px), sized with vh clamps so a short
+   laptop window (1280x720) and a tall monitor (1920x1080) both
+   fit without cutting anything off; the spacer absorbs whatever
+   height is left. These rules sit BEFORE the kb-open compact
+   rules below on purpose: on a tablet with the native keyboard
+   open the layout viewport is still tall, so this media query
+   matches, but body.kb-open must win and shrink everything above
+   the keyboard as before. Physical-keyboard input and mouse
+   clicks on the keys go through the existing pipelines. */
+@media (min-width:768px) and (min-height:601px){
+  #panel{max-width:1180px;gap:clamp(4px,.8vh,9px);
+    padding:calc(clamp(8px,1.5vh,18px) + var(--safe-t)) 28px
+      calc(clamp(8px,1.5vh,18px) + var(--safe-b))}
+  #progressWrap{height:clamp(70px,10.5vh,96px)}
+  #track{top:auto;bottom:10px;height:14px}
+  #runner{top:24px;
+    width:clamp(48px,6.8vh,64px);height:clamp(48px,6.8vh,64px)}
+  #badge{font-size:13px;padding:3px 10px}
+  #combo{font-size:clamp(22px,3.4vh,30px)}
+  #keyBubble{top:calc(100% - 4px);font-size:24px}
+  #modeLine{font-size:14px}
+  #sentence{font-size:clamp(26px,4.4vh,44px)}
+  #sentence.ko{font-size:clamp(34px,5.6vh,56px)}
+  #reading{min-height:clamp(48px,7.2vh,64px)}
+  .unit{min-width:40px;padding:2px 4px}
+  .unit .main{font-size:clamp(22px,3.2vh,28px)}
+  .unit .sub{font-size:14px}
+  .unit.pinyin .sub{font-size:19px}
+  #transcription{font-size:21px;
+    min-height:clamp(48px,7.2vh,64px);
+    line-height:clamp(48px,7.2vh,64px)}
+  #translation{font-size:16px}
+  #inputShell{width:min(780px,94%);height:clamp(44px,6.2vh,56px)}
+  .nativeInput{font-size:22px}
+  .nativeInput::placeholder{font-size:16px}
+  .btn{min-height:clamp(42px,5.8vh,50px);font-size:17px;padding:0 26px}
+  #keyboardView{width:min(940px,100%);gap:4px}
+  .kbRow{gap:4px}
+  .kbKey{height:clamp(36px,5.8vh,58px);font-size:16px;border-radius:7px}
+  #keyboardView.kana{width:min(1000px,100%)}
+  #keyboardView.kana .kbKey{font-size:15px}
+  #keyboardView.tenkey{width:min(470px,100%)}
+  #keyboardView.tenkey .kbKey{height:clamp(48px,7vh,70px);font-size:16px}
+  .kbKey.flick .kbMain{font-size:21px}
+  .kbFlick{font-size:12px}
+  .kbFlick.fl{left:6px}
+  .kbFlick.fr{right:6px}
+  .kbKey.shiftKey{font-size:18px}
+  .kbKeyPop{font-size:28px}
+  body.buttons-mode #keyboardView{width:min(980px,100%);gap:5px}
+  body.buttons-mode .kbRow{gap:5px}
+  body.buttons-mode .kbKey{height:clamp(48px,6.8vh,68px);
+    font-size:19px;border-radius:9px}
+  body.buttons-mode .kbKey.shiftKey{font-size:21px}
+  body.buttons-mode #keyboardView.tenkey{width:min(500px,100%)}
+  body.buttons-mode #keyboardView.tenkey .kbKey{
+    height:clamp(54px,7.6vh,78px);font-size:18px}
+  body.buttons-mode .kbKey.flick .kbMain{font-size:24px}
+  body.buttons-mode .kbFlick{font-size:13px}
+  body.buttons-mode .kbKeyPop{font-size:32px}
+  body.buttons-mode #keyboardView.kana .kbKey{font-size:18px}
+  body.buttons-mode #inputShell{height:clamp(40px,5.4vh,48px)}
+  #settingsBtn{width:min(380px,100%)}
+  #settingsOverlay{padding-top:calc(var(--safe-t) + 48px)}
+  #settingsCard{width:min(560px,96vw);padding:24px}
+  #settingsCard h2{font-size:26px}
+  .ctl label{font-size:15px}
+  .ctl select{height:52px;font-size:17px}
+  #resultOverlay{padding-top:calc(var(--safe-t) + 48px)}
+  #resultCard{width:min(860px,96vw);padding:24px}
+  #resultCard h2{font-size:28px}
+  #resultChar{width:180px;height:180px}
+}
+/* Tall desktop monitors (1080p and up): grow once more so the
+   keyboard fills the panel instead of leaving a tall empty
+   spacer between it and the settings button. Still vh-clamped,
+   so a 1000px-tall window fits as well as a 1080px one. */
+@media (min-width:768px) and (min-height:1000px){
+  #panel{gap:clamp(7px,1vh,12px);
+    padding:calc(clamp(14px,1.8vh,22px) + var(--safe-t)) 32px
+      calc(clamp(14px,1.8vh,22px) + var(--safe-b))}
+  #progressWrap{height:clamp(92px,10vh,112px)}
+  #runner{top:24px;width:clamp(58px,7.2vh,76px);
+    height:clamp(58px,7.2vh,76px)}
+  #sentence{font-size:clamp(42px,4.7vh,54px)}
+  #sentence.ko{font-size:clamp(52px,5.8vh,66px)}
+  #reading{min-height:clamp(64px,7vh,80px)}
+  .unit{min-width:46px}
+  .unit .main{font-size:clamp(26px,3.4vh,32px)}
+  .unit .sub{font-size:15px}
+  .unit.pinyin .sub{font-size:21px}
+  #transcription{font-size:23px;
+    min-height:clamp(64px,7vh,80px);
+    line-height:clamp(64px,7vh,80px)}
+  #translation{font-size:17px}
+  #inputShell{height:clamp(54px,5.8vh,64px)}
+  .btn{min-height:clamp(48px,5.2vh,56px);font-size:18px}
+  .kbKey{height:clamp(60px,6.4vh,74px);font-size:18px}
+  #keyboardView.kana .kbKey{font-size:17px}
+  #keyboardView.tenkey{width:min(520px,100%)}
+  #keyboardView.tenkey .kbKey{height:clamp(68px,7.4vh,86px);
+    font-size:18px}
+  .kbKey.flick .kbMain{font-size:24px}
+  .kbFlick{font-size:13px}
+  body.buttons-mode .kbKey{height:clamp(68px,7.2vh,82px);
+    font-size:21px}
+  body.buttons-mode #keyboardView.tenkey{width:min(540px,100%)}
+  body.buttons-mode #keyboardView.tenkey .kbKey{
+    height:clamp(76px,8vh,92px);font-size:20px}
+  body.buttons-mode .kbKey.flick .kbMain{font-size:27px}
+  body.buttons-mode .kbFlick{font-size:14px}
+  body.buttons-mode #keyboardView.kana .kbKey{font-size:20px}
+  body.buttons-mode #inputShell{height:clamp(48px,5.2vh,56px)}
+}
+/* Very tall windows (1440p monitors, large tablets in portrait):
+   grow once more and cap the panel height, centred vertically,
+   so the game does not stretch into a tall empty column. With
+   the native keyboard open (body.kb-open) the panel sticks to
+   the top at the visual-viewport height as before. */
+@media (min-width:768px) and (min-height:1201px){
+  body{display:flex;align-items:center;justify-content:center}
+  body.kb-open{align-items:flex-start}
+  #panel{width:min(1180px,calc(100% - 24px));
+    height:min(var(--vvh,100dvh),1360px);border-radius:18px;
+    gap:clamp(12px,1.1vh,18px);
+    padding:calc(clamp(22px,2vh,30px) + var(--safe-t)) 36px
+      calc(clamp(22px,2vh,30px) + var(--safe-b))}
+  #progressWrap{height:clamp(112px,9vh,132px)}
+  #runner{top:26px;width:clamp(76px,6.8vh,96px);
+    height:clamp(76px,6.8vh,96px)}
+  #modeLine{font-size:15px}
+  #sentence{font-size:clamp(54px,4.6vh,66px)}
+  #sentence.ko{font-size:clamp(64px,5.6vh,80px)}
+  #reading{min-height:clamp(80px,6.6vh,96px)}
+  .unit{min-width:52px}
+  .unit .main{font-size:clamp(32px,3.2vh,38px)}
+  .unit .sub{font-size:16px}
+  .unit.pinyin .sub{font-size:23px}
+  #transcription{font-size:25px;
+    min-height:clamp(80px,6.6vh,96px);
+    line-height:clamp(80px,6.6vh,96px)}
+  #translation{font-size:18px}
+  #inputShell{height:clamp(64px,5.4vh,76px)}
+  .nativeInput{font-size:24px}
+  .btn{min-height:clamp(56px,4.8vh,66px);font-size:19px}
+  .kbKey{height:clamp(72px,6.6vh,92px);font-size:20px}
+  #keyboardView.kana .kbKey{font-size:19px}
+  #keyboardView.tenkey{width:min(560px,100%)}
+  #keyboardView.tenkey .kbKey{height:clamp(84px,7.6vh,106px);
+    font-size:20px}
+  .kbKey.flick .kbMain{font-size:27px}
+  .kbFlick{font-size:14px}
+  body.buttons-mode .kbKey{height:clamp(80px,7.4vh,100px);
+    font-size:23px}
+  body.buttons-mode #keyboardView.tenkey{width:min(580px,100%)}
+  body.buttons-mode #keyboardView.tenkey .kbKey{
+    height:clamp(88px,8vh,112px);font-size:22px}
+  body.buttons-mode .kbKey.flick .kbMain{font-size:30px}
+  body.buttons-mode .kbFlick{font-size:15px}
+  body.buttons-mode #keyboardView.kana .kbKey{font-size:22px}
+  body.buttons-mode #inputShell{height:clamp(56px,4.8vh,68px)}
+}
 /* Compact layout while the native keyboard is open (body.kb-open is
    set from visualViewport in JS: the layout viewport -- and thus
    max-height media queries -- does not shrink on iOS when the
@@ -393,6 +561,88 @@ body.kb-open #resultChar{width:100px;height:100px}
     font-size:13px}
   body.buttons-mode.kb-open .kbKey.flick .kbMain{font-size:15px}
   body.buttons-mode.kb-open .kbFlick{font-size:9px}
+}
+/* Short but wide windows (a PC browser window dragged to
+   451-600px tall): body.kb-open is set at <=540px, which would
+   shrink the guide keys to the phone-compact 14px. There is
+   width to spare here, so keep PC-sized keys and rows, scaled
+   by vh to fit the short height. Phone landscape (height
+   ~390-430px) is below the 451px floor and keeps the compact
+   layout untouched. The :is(body,body.kb-open) prefix gives
+   these rules the same specificity as the kb-open rules above;
+   coming later in the sheet, they win. */
+@media (min-width:768px) and (min-height:451px) and (max-height:600px){
+  :is(body,body.kb-open) #panel{gap:3px;
+    padding:calc(5px + var(--safe-t)) 20px calc(5px + var(--safe-b))}
+  :is(body,body.kb-open) #progressWrap{
+    height:clamp(48px,10.5vh,64px);margin-top:0}
+  :is(body,body.kb-open) #track{top:auto;bottom:8px;height:12px}
+  :is(body,body.kb-open) #runner{top:16px;
+    width:clamp(36px,7.2vh,46px);height:clamp(36px,7.2vh,46px)}
+  :is(body,body.kb-open) #badge{font-size:11px;padding:2px 8px}
+  :is(body,body.kb-open) #combo{font-size:20px;top:0}
+  :is(body,body.kb-open) #keyBubble{top:calc(100% - 2px);
+    font-size:19px;padding:0 10px 2px}
+  :is(body,body.kb-open) #modeLine{font-size:12px}
+  :is(body,body.kb-open) #sentence{
+    font-size:clamp(21px,4.8vh,30px);line-height:1.28;letter-spacing:1px}
+  :is(body,body.kb-open) #sentence.ko{
+    font-size:clamp(27px,6vh,38px);line-height:1.22}
+  :is(body,body.kb-open) #reading,
+  :is(body,body.kb-open) #transcription{
+    min-height:clamp(38px,8vh,48px)}
+  :is(body,body.kb-open) .unit{min-width:34px;padding:1px 3px}
+  :is(body,body.kb-open) .unit .main{font-size:20px}
+  :is(body,body.kb-open) .unit .sub{font-size:12px}
+  :is(body,body.kb-open) .unit.pinyin .sub{font-size:16px}
+  :is(body,body.kb-open) #transcription{font-size:18px;
+    letter-spacing:1px;line-height:clamp(38px,8vh,48px)}
+  :is(body,body.kb-open) #translation{font-size:14px}
+  :is(body,body.kb-open) #inputShell{width:min(720px,94%);
+    height:clamp(34px,7.2vh,42px)}
+  :is(body,body.kb-open) .nativeInput{font-size:19px}
+  :is(body,body.kb-open) .nativeInput::placeholder{font-size:15px}
+  :is(body,body.kb-open) .btn{min-height:clamp(32px,6.6vh,40px);
+    font-size:15px;padding:0 20px}
+  :is(body,body.kb-open) #keyboardView{width:min(880px,100%);gap:3px}
+  :is(body,body.kb-open) #keyboardView.kana{width:min(940px,100%)}
+  :is(body,body.kb-open) #keyboardView.tenkey{width:min(440px,100%)}
+  :is(body,body.kb-open) .kbRow{gap:3px}
+  :is(body,body.kb-open) .kbKey{height:clamp(27px,6.2vh,42px);
+    font-size:15px;border-radius:6px}
+  :is(body,body.kb-open) #keyboardView.kana .kbKey{font-size:14px}
+  :is(body,body.kb-open) #keyboardView.tenkey .kbKey{
+    height:clamp(32px,6.9vh,48px);font-size:15px}
+  :is(body,body.kb-open) .kbKey.flick .kbMain{font-size:19px}
+  :is(body,body.kb-open) .kbFlick{font-size:11px}
+  :is(body,body.kb-open) .kbKey.shiftKey{font-size:17px}
+  :is(body,body.kb-open) .kbKeyPop{font-size:24px}
+  :is(body.buttons-mode,body.buttons-mode.kb-open) #keyboardView{
+    width:min(920px,100%);gap:3px}
+  :is(body.buttons-mode,body.buttons-mode.kb-open) #keyboardView.tenkey{
+    width:min(470px,100%)}
+  :is(body.buttons-mode,body.buttons-mode.kb-open) div.kbKey{
+    height:clamp(36px,7.6vh,52px);font-size:17px;border-radius:7px}
+  :is(body.buttons-mode,body.buttons-mode.kb-open)
+    #keyboardView.tenkey div.kbKey{
+    height:clamp(38px,7.4vh,54px);font-size:16px}
+  :is(body.buttons-mode,body.buttons-mode.kb-open) .kbKey.flick .kbMain{
+    font-size:21px}
+  :is(body.buttons-mode,body.buttons-mode.kb-open) .kbFlick{
+    font-size:12px}
+  :is(body.buttons-mode,body.buttons-mode.kb-open) #inputShell{
+    height:clamp(32px,6.4vh,38px)}
+  :is(body,body.kb-open) #settingsBtn{width:min(340px,100%)}
+  :is(body,body.kb-open) #spacer{flex:1 1 auto;min-height:0}
+}
+/* Mouse affordance on PC: keys and buttons brighten under the
+   pointer (touch devices keep the plain tap feedback). The
+   next-key / mistake / pressed faces are excluded so their
+   meaning colours never wash out. */
+@media (hover:hover) and (pointer:fine){
+  .kbKey:hover:not(.next):not(.miss):not(.pressed){
+    filter:brightness(1.35)}
+  .btn:hover:not(:disabled){filter:brightness(1.2)}
 }
 </style>
 </head>
