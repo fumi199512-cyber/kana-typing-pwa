@@ -254,6 +254,20 @@ button{font-family:inherit; cursor:pointer}
 .kbKey.shift-on{background:#965123;border-color:#ffd09b;color:#fff}
 .kbKey.shift-lock{background:#c47b3a;border-color:#fff;color:#fff;
   box-shadow:0 0 0 2px #ffd09b}
+/* When the next character is typed with Shift (uppercase, symbols,
+   쌍자모, small kana / を on the JIS kana layout, ...), ⇧ carries
+   the same next-key highlight as the character's own key, so the
+   combination to press reads at a glance -- in every input method
+   and whether or not the shift face is already showing (physical
+   Shift held, one-shot, or locked; the lock face stays the
+   stronger one). After a mistake both keys turn light blue
+   together, overriding the shift-on / lock faces above. */
+.kbKey.shiftKey.next{background:#965123;border-color:#ffd09b;color:#fff;
+  box-shadow:0 0 0 1px #ffd09b,0 2px 6px rgba(0,0,0,.45)}
+.kbKey.shiftKey.shift-lock{background:#c47b3a;border-color:#fff;color:#fff;
+  box-shadow:0 0 0 2px #ffd09b}
+.kbKey.shiftKey.miss{background:#8fd3f4;border-color:#e3f5ff;color:#0d3348;
+  box-shadow:0 0 0 1px #e3f5ff,0 2px 6px rgba(0,0,0,.45)}
 /* Screen-button input method: the on-screen keyboard becomes the
    real keyboard, so keys grow to a tappable size (52px rows; the
    flick tenkey's keys uniformly 62px with bigger flick
@@ -2725,8 +2739,8 @@ function renderAll(){
 // tenkey and lights the row key the next kana belongs to (こ/が ->
 // か key, っ -> た key), "kana" shows the PC JIS kana layout and
 // lights the key the next kana sits on (が -> か key, then the ゛
-// key; っ/を/？ are on the shift face, so ⇧ lights first in
-// screen-button mode). Judging is unchanged either way --
+// key; っ/を/？ are on the shift face, so ⇧ lights together with
+// their key). Judging is unchanged either way --
 // flick kana and romaji are both accepted; this only switches the
 // display. Each key's match string lists the next-characters that
 // light it (label char, physical-key letter, punctuation forms).
@@ -3027,8 +3041,9 @@ function kbShiftChar(label){
 }
 // Does typing this guide character need the shift face? True when
 // it is some key's shifted character and no key carries it
-// unshifted (？ needs ⇧+/ in English, but 、。？！ on the flick
-// tenkey and ， in English are their own keys). The flick tenkey
+// unshifted (uppercase letters, ？ needs ⇧+/ in English, 쌍자모,
+// zhuyin ，？, Russian uppercase and symbols; but 、。？！ on the
+// flick tenkey and ， in English are their own keys). The flick tenkey
 // never requires shift: dakuten/small kana go through 小ﾞﾟ and
 // punctuation through swipe, as before. On the JIS kana layout
 // small kana, を, ？ and ！ do require the shift face.
@@ -3143,22 +3158,32 @@ function renderKeyboard(){
       +"</div>").join("");
   }
   const ch=nextKeyboardChar();
-  // Screen-button mode: if the next character needs the shift
-  // face and it is not showing (or vice versa), the guide lights
-  // ⇧ itself -- press it first. When the shift face already shows
-  // the exact character (が on か, H on h), that key lights. The
-  // face state here is the effective one, so holding the physical
-  // Shift key turns the ⇧ guide off (the shifted key lights) and
-  // holding it when the next character needs no shift lights ⇧
-  // as "release it".
-  const raw=S.inputMethod==="buttons"?nextRawGuideChar():"";
-  const shiftGuide=!!raw&&raw!==" "&&raw!=="\n"
-    &&kbRequiredShift(raw)!==shiftFaceOn()
-    &&!(shiftFaceOn()&&[...el.querySelectorAll(".kbKey")]
-      .some(k=>k.dataset.shift===raw));
+  // A character typed with Shift lights ⇧ together with its own
+  // key, in every input method: the combination to press (⇧+1 for
+  // ！, ⇧+h for H, ⇧+ㅂ for ㅃ, ⇧+つ for っ, ...) reads at a
+  // glance instead of ⇧ alone first (screen-button mode) or the
+  // character key alone (native mode). This holds whether or not
+  // the shift face is already showing -- physical Shift held,
+  // one-shot or locked, ⇧ stays lit (shift-on / shift-lock) and
+  // also carries the next / miss highlight, so after a mistake
+  // both keys turn light blue together. Characters that need no
+  // shift light only their own key; the one exception is the
+  // screen-button "release it" guide below: the shift face is
+  // showing but the next character needs no shift (and is not the
+  // exact character the face shows, like が on か), so ⇧ alone
+  // lights -- tap it (or release the physical Shift) first.
+  const raw=nextRawGuideChar();
+  const needShift=!!ch&&!!raw&&raw!==" "&&raw!=="\n"
+    &&kbRequiredShift(raw);
+  const releaseGuide=S.inputMethod==="buttons"&&!!ch&&!!raw
+    &&raw!==" "&&raw!=="\n"&&!needShift&&shiftFaceOn()
+    &&![...el.querySelectorAll(".kbKey")]
+      .some(k=>k.dataset.shift===raw);
   el.querySelectorAll(".kbKey").forEach(k=>{
-    const isNext=shiftGuide?k.dataset.label==="⇧"
-      :(!!ch&&k.dataset.match.includes(ch));
+    const isShiftKey=k.dataset.label==="⇧";
+    const isNext=releaseGuide?isShiftKey
+      :((!!ch&&k.dataset.match.includes(ch))
+        ||(needShift&&isShiftKey));
     k.classList.toggle("next",isNext);
     k.classList.toggle("miss",isNext&&kbMiss);
   });
@@ -3602,6 +3627,7 @@ function nextKeyChar(){
   const variant=S.units[index][1].find(v=>v.startsWith(partial))
     ||S.units[index][1][0]||"";
   let ch=variant[partial.length]||"";
+  let guideIndex=index;
   if(!ch){
     // A shorter variant already completed this unit while a longer
     // one is still open (zhuyin first tone: ㄔㄨ done, ㄔㄨˉ open):
@@ -3611,9 +3637,24 @@ function nextKeyChar(){
       .map(st=>st.index);
     if(done.length){
       const next=Math.min(...done);
-      if(next<S.units.length)ch=(S.units[next][1][0]||"")[0]||"";
+      if(next<S.units.length){
+        guideIndex=next;
+        ch=(S.units[next][1][0]||"")[0]||"";
+      }
     }
   }
+  // An uppercase prompt letter (H, З, the W of Wi-Fi) is judged
+  // case-insensitively, so its variant -- and the guide character
+  // taken from it -- is lowercase. Report the letter as shown
+  // instead: typing it as shown uses Shift, so the bubble shows
+  // the uppercase letter and the keyboard guide lights ⇧ together
+  // with the letter key (see kbRequiredShift / renderKeyboard).
+  // The target key lookup lowercases it again (nextKeyboardChar).
+  const text=(S.units[guideIndex]||[])[0]||"";
+  if(ch&&text.length===1&&text!==text.toLowerCase()
+    &&ch===text.toLowerCase()
+    &&(guideIndex!==index||!partial.length))
+    ch=text;
   return ch==="\n"?"⏎":ch===" "?"\u2423":ch;
 }
 function showKeyBubble(){
