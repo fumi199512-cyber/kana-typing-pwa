@@ -833,7 +833,7 @@ class InputState{
 let DATA=null;
 const S={
   mode:"ja_romaji",zhScript:"zh_pinyin",jaKeyboard:"flick",inputMethod:"native",
-  shift:false,shiftLock:false,lastShiftTapAt:0,
+  shift:false,shiftLock:false,lastShiftTapAt:0,physShift:false,
   active:false,finished:false,interstitial:false,
   session:[],qIndex:0,units:[],input:null,typed:"",
   errors:0,combo:0,maxCombo:0,keyCount:0,completedChars:0,completedLines:0,
@@ -844,7 +844,8 @@ const S={
   enterAfterComposition:false,enterTimer:0,suppressCompositionEnd:false,
   lastEnterKeydownAt:0,lastEnterBeforeInputAt:0,
   koRaw:"",koExpected:[],koUnitEnds:[],koInputJamo:[],koMatched:0,
-  koPendingWrong:0,tapJaPending:null,tapFeeding:0,preferTapKeyboard:false,
+  koPendingWrong:0,koIgnored:[],koIgnoredAt:0,
+  tapJaPending:null,tapFeeding:0,preferTapKeyboard:false,
   keyAnimSegment:"",keyAnimSuppress:0,promptScrollInstant:true,
   settingsOpen:false,settingsOpenedAt:0,
 };
@@ -1342,6 +1343,7 @@ function koTokens(text){
 }
 function koSetup(){
   S.koRaw="";S.koInputJamo=[];S.koMatched=0;S.koPendingWrong=0;
+  S.koIgnored=[];S.koIgnoredAt=0;
   // Normalize the joined expected text as a whole (not per unit) so
   // context rules -- e.g. a period before a space -- apply the same
   // way as they do to the input text.
@@ -1390,10 +1392,123 @@ function koJoinRaw(base,segment){
     candidates.push(baseChars.slice(0,baseChars.length-i).join("")+segment);
   return koBestRaw(candidates);
 }
-function koSetRaw(raw){
+// Rebuild raw text for the first `matched` expected jamo, so a
+// confirmed mistake can be dropped from the input instead of
+// staying in the field (on a PC the wrong syllable used to remain
+// and every following keystroke piled up behind it; other modes
+// simply never enter a wrong key). Full syllables come from the
+// expected text itself; a cut inside a syllable keeps the part
+// already matched (ㄱ for 가, 고 for 과, 갑 for 값, 오 for 와), so
+// retyping the correct next jamo continues from exactly there --
+// through an IME (가 field + ㅇ composes 강; koJoinRaw reconciles
+// the segment), dubeolsik key positions, compat jamo, or taps.
+function koPartialSyllable(ch,k){
+  const code=ch.codePointAt(0)-0xac00;
+  const cho=KO_INITIAL[Math.floor(code/588)];
+  const jung=KO_MEDIAL[Math.floor(code%588/28)];
+  const jong=KO_FINAL[code%28];
+  const seq=[];
+  if(cho!=="ㅇ")seq.push({j:cho,kind:"cho"});
+  for(const j of (KO_DECOMP[jung]||jung))seq.push({j,kind:"jung"});
+  for(const j of (KO_DECOMP[jong]||jong))seq.push({j,kind:"jong"});
+  const taken=seq.slice(0,k);
+  const vowels=taken.filter(t=>t.kind==="jung").map(t=>t.j);
+  if(!vowels.length)return cho; // only the initial matched: compat jamo
+  const medial=vowels.length===2?jung:vowels[0];
+  const finals=taken.filter(t=>t.kind==="jong").map(t=>t.j);
+  const final=finals.length===2?jong:(finals[0]||"");
+  return String.fromCodePoint(0xac00
+    +(KO_INITIAL.indexOf(cho)*21+KO_MEDIAL.indexOf(medial))*28
+    +KO_FINAL.indexOf(final));
+}
+function koRawForMatched(matched){
+  const chars=[...S.units.map(u=>u[1][0]||u[0]).join("")];
+  let out="",count=0;
+  for(let i=0;i<chars.length&&count<matched;i++){
+    const ch=chars[i];
+    // A period before a space is dropped from the expected jamo
+    // stream (see koTokens), so it contributes nothing; the space
+    // after it is the token that counts.
+    const contrib=ch==="."&&chars[i+1]===" "?0:koTokens(ch).length;
+    if(contrib&&count+contrib>matched){
+      out+=koPartialSyllable(ch,matched-count);
+      break;
+    }
+    out+=ch;count+=contrib;
+  }
+  return out;
+}
+// Compose a divergent jamo tail back into raw text (used when a
+// discarded mistake is stripped out of a still-running IME
+// composition and later keystrokes already sit behind it). The
+// composed form need not match the IME's syllable boundaries --
+// only its jamo stream must round-trip through koTokens.
+function koComposeJamo(toks){
+  const isV=t=>KO_VOWELS.has(t);
+  const isC=t=>!!t&&!isV(t)&&t.codePointAt(0)>=0x3131
+    &&t.codePointAt(0)<=0x3163;
+  let out="",i=0;
+  while(i<toks.length){
+    const t=toks[i];
+    if(!isC(t)&&!isV(t)){out+=t;i++;continue;}
+    let cho;
+    if(isC(t)){
+      cho=t;i++;
+      if(i>=toks.length||!isV(toks[i])){out+=cho;continue;}
+    }else cho="ㅇ";
+    let jung=toks[i++];
+    if(i<toks.length&&isV(toks[i])){
+      const comp=Object.keys(KO_DECOMP).find(k=>
+        KO_DECOMP[k]===jung+toks[i]&&KO_VOWELS.has(k));
+      if(comp){jung=comp;i++;}
+    }
+    let jong="";
+    if(i<toks.length&&isC(toks[i])){
+      if(i+1<toks.length&&isC(toks[i+1])
+        &&!(toks[i+2]&&isV(toks[i+2]))){
+        const comp=Object.keys(KO_DECOMP).find(k=>
+          KO_DECOMP[k]===toks[i]+toks[i+1]&&!KO_VOWELS.has(k));
+        if(comp){jong=comp;i+=2;}
+      }
+      // A final ㅇ before a vowel must stay a final (강아), or
+      // koTokens would drop it as the next syllable's initial.
+      if(!jong&&(!toks[i+1]||!isV(toks[i+1])||toks[i]==="ㅇ"))
+        jong=toks[i++];
+    }
+    out+=String.fromCodePoint(0xac00
+      +(KO_INITIAL.indexOf(cho)*21+KO_MEDIAL.indexOf(jung))*28
+      +KO_FINAL.indexOf(jong));
+  }
+  return out;
+}
+function koRawFromTokens(toks){
+  const matched=koMatchedLength(toks);
+  return koRawForMatched(matched)+koComposeJamo(toks.slice(matched));
+}
+function koSetRaw(raw,fromComposition=false){
   if(S.mode!=="ko"||!S.active||S.finished||S.interstitial)return;
+  // A mistake confirmed while the IME was still composing cannot
+  // be removed from the field (the IME owns it), so its jamo are
+  // remembered (koIgnored) and stripped out of every later
+  // reconstruction of the same composition segment. The segment
+  // token stream is stable under 받침 movement / compound-vowel
+  // formation, so the discarded sequence stays findable at the
+  // divergence point; a partial match means the IME rewrote part
+  // of it away (거아 for a discarded ㅓㅇ, or the player deleted
+  // back into it), and stripping the matched part still lands on
+  // the right stream. Once the segment continues past a mismatch
+  // the rest of the discarded sequence is gone for good.
+  if(fromComposition&&S.koIgnored.length){
+    const toks=koTokens(raw),at=S.koIgnoredAt;
+    let k=0;
+    while(k<S.koIgnored.length&&toks[at+k]===S.koIgnored[k])k++;
+    if(k>0){
+      raw=koRawFromTokens(toks.slice(0,at).concat(toks.slice(at+k)));
+      if(k<S.koIgnored.length&&toks.length>at+k)S.koIgnored=[];
+    }else if(toks.length>at)S.koIgnored=[];
+  }
   const prevJamo=S.koInputJamo,prevMatched=S.koMatched;
-  const jamo=koTokens(raw);
+  let jamo=koTokens(raw);
   const matched=koMatchedLength(jamo);
   const growth=jamo.length-prevJamo.length;
   const gain=Math.max(0,matched-prevMatched);
@@ -1410,11 +1525,25 @@ function koSetRaw(raw){
   // is dropped there), but it is not a mistake. No growth===1
   // condition: coalesced composition updates can deliver several
   // jamo at once, which used to defeat this exemption.
+  let ambiguousIeung=false;
   if(wrong>0&&matched===jamo.length-1){
     const last=[...raw].pop();
     const code=last?last.codePointAt(0):0;
     if(jamo[jamo.length-1]==="ㅇ"
       &&code>=0xac00&&code<0xac00+11172&&(code-0xac00)%28===21)wrong=0;
+    // Direct dubeolsik/compat keystrokes are not composition, so
+    // the ㅇ initial of a vowel-initial syllable (가아 typed
+    // ㄱㅏㅇㅏ) would confirm as a mistake the moment it is pressed
+    // -- the guide itself points at ㅇ there. Defer it exactly
+    // like the tap path does: pending until the vowel resolves it
+    // (no mistake) or another keystroke confirms it (one mistake,
+    // tail dropped). A syllable-final ㅇ committed by an IME is
+    // the exemption above, not this: that one is dropped at
+    // commit instead of being held.
+    if(jamo[jamo.length-1]==="ㅇ"&&last==="ㅇ"&&!S.composing
+      &&KO_VOWELS.has(S.koExpected[matched]||"")){
+      wrong=0;ambiguousIeung=true;
+    }
     // Same ambiguity for a mid-sentence period: it is dropped from
     // the stream once the following space arrives ("요. 걱정"), so
     // the moment where only "요." is typed must not count either.
@@ -1444,7 +1573,8 @@ function koSetRaw(raw){
   const tail=jamo.length-matched;
   const unrecoverable=tail>=4||jamo.slice(matched).includes(" ");
   let confirmWrong=0;
-  if(wrong>0){
+  if(ambiguousIeung)S.koPendingWrong+=1;
+  else if(wrong>0){
     if(S.composing&&!unrecoverable){
       S.koPendingWrong+=wrong;
     }else{
@@ -1459,6 +1589,30 @@ function koSetRaw(raw){
       S.koPendingWrong=0;
     }
   }
+  // A confirmed mistake is not reflected in the input: drop the
+  // divergent tail so the player just retypes the correct jamo,
+  // like every other mode where a wrong key never enters. While
+  // composing, only an unrecoverable divergence is confirmed (see
+  // above), and the tail is remembered in koIgnored to strip from
+  // later segment reconstructions, since the field text itself
+  // still contains it. Once composition is over, any divergent
+  // tail is dropped and renderAll syncs the field to the cleaned
+  // text -- including an exempt trailing ㅇ/period whose
+  // composition ended without the resolving keystroke, which
+  // would otherwise block progress forever without ever counting
+  // as a mistake. Deferred (pending) divergence during
+  // composition is untouched: it may still be a temporary state
+  // or a self-correction, neither of which is a mistake.
+  const animJamo=jamo,animRaw=raw;
+  if(tail>0&&!ambiguousIeung&&(confirmWrong>0||!S.composing)){
+    if(S.composing){
+      S.koIgnored=(S.koIgnoredAt===matched?S.koIgnored:[])
+        .concat(jamo.slice(matched));
+      S.koIgnoredAt=matched;
+    }else S.koIgnored=[];
+    raw=koRawForMatched(matched);
+    jamo=jamo.slice(0,matched);
+  }
   S.koRaw=raw;S.typed=raw;S.koInputJamo=jamo;S.koMatched=matched;
   const confirmed=S.koUnitEnds.filter(end=>end<=matched).length;
   if(S.input)S.input.states=[{index:confirmed,prefix:""}];
@@ -1468,14 +1622,14 @@ function koSetRaw(raw){
   // unchanged re-reports (compositionend repeating the same raw
   // text) do not animate; tap input animates the tapped key in
   // the pointer handler instead.
-  if(!S.tapFeeding&&!S.silentFeed&&!S.keyAnimSuppress&&jamo.length
+  if(!S.tapFeeding&&!S.silentFeed&&!S.keyAnimSuppress&&animJamo.length
     &&(growth>0||(growth===0
-      &&jamo[jamo.length-1]!==prevJamo[prevJamo.length-1]))){
-    const lastRaw=[...raw].at(-1)||"";
+      &&animJamo[animJamo.length-1]!==prevJamo[prevJamo.length-1]))){
+    const lastRaw=[...animRaw].at(-1)||"";
     const popCh=growth>1&&lastRaw.codePointAt(0)>=0xac00
       &&lastRaw.codePointAt(0)<0xac00+11172
-      ?lastRaw:jamo[jamo.length-1];
-    animateTypedChar(jamo[jamo.length-1],popCh);
+      ?lastRaw:animJamo[animJamo.length-1];
+    animateTypedChar(animJamo[animJamo.length-1],popCh);
   }
   if(confirmWrong>0){
     addError("",confirmWrong);
@@ -1506,8 +1660,36 @@ function koAppendRaw(str){
   // A return keystroke is an explicit placeholder send, never a
   // duplicate-commit report: append it verbatim instead of letting
   // koJoinRaw's replacement candidates swallow a preceding character.
-  if(mapped==="\n")koSetRaw(S.koRaw+mapped);
-  else koSetRaw(koJoinRaw(S.koRaw,mapped));
+  if(mapped==="\n"){koSetRaw(S.koRaw+mapped);return;}
+  // A single compat consonant after a final-less syllable may
+  // compose into it as 받침, as an IME would (가 + ㅇ = 강).
+  // Appending it as a separate compat jamo instead loses a
+  // trailing ㅇ entirely (koTokens drops a standalone ㅇ after a
+  // syllable), which left 강 untypable by dubeolsik/tap/compat
+  // after a discarded wrong 받침 had cleaned the input back to
+  // 가. But the same ㅇ keystroke can also be the next syllable's
+  // initial (가아, 세요), where composing it in would strand a
+  // 받침 ㅇ in the stream -- so offer both readings (and the
+  // reverse split for a vowel after a 받침-ㅇ syllable) and keep
+  // whichever matches the expected stream, as koJoinRaw does for
+  // duplicate-commit reports.
+  const baseChars=[...S.koRaw],last=baseChars[baseChars.length-1];
+  const lastCode=last?last.codePointAt(0)-0xac00:-1;
+  if([...mapped].length===1&&lastCode>=0&&lastCode<11172){
+    const candidates=[koJoinRaw(S.koRaw,mapped)];
+    if(KO_FINAL.includes(mapped)&&lastCode%28===0)
+      candidates.push(baseChars.slice(0,-1).join("")
+        +String.fromCodePoint(0xac00+lastCode
+          +KO_FINAL.indexOf(mapped)));
+    if(KO_VOWELS.has(mapped)&&lastCode%28===21)
+      candidates.push(baseChars.slice(0,-1).join("")
+        +String.fromCodePoint(0xac00+lastCode-21)
+        +String.fromCodePoint(0xac00
+          +(KO_INITIAL.indexOf("ㅇ")*21
+            +KO_MEDIAL.indexOf(mapped))*28));
+    if(candidates.length>1){koSetRaw(koBestRaw(candidates));return;}
+  }
+  koSetRaw(koJoinRaw(S.koRaw,mapped));
 }
 
 // One <input> per mode, shown one at a time. A web page cannot force
@@ -1694,7 +1876,7 @@ function switchZhMode(target){
   S.typed=S.units.slice(0,at).map(u=>u[0]).join("");
   S.history=[]; // undo does not cross the switch
   S.koRaw="";S.koExpected=[];S.koUnitEnds=[];S.koInputJamo=[];
-  S.koMatched=0;S.koPendingWrong=0;
+  S.koMatched=0;S.koPendingWrong=0;S.koIgnored=[];S.koIgnoredAt=0;
   ensureInputs();
   for(const m of MODES)
     inputEls[m.id].value=m.id===target?S.typed:"";
@@ -1753,7 +1935,13 @@ function feedString(str){
 function undoChar(){
   if(S.mode==="ko"){
     if(!S.active||S.interstitial||S.finished||!S.koRaw)return;
-    koSetRaw([...S.koRaw].slice(0,-1).join(""));return;
+    // Delete one jamo, not one raw character: a composed syllable
+    // (강, or 가+ㄴ merged to 간) loses only its last jamo, like
+    // backspace in a Korean IME.
+    if(S.koInputJamo.length)
+      koSetRaw(koRawFromTokens(S.koInputJamo.slice(0,-1)));
+    else koSetRaw([...S.koRaw].slice(0,-1).join(""));
+    return;
   }
   if(!S.active||S.interstitial||S.finished||!S.history.length)return;
   const snap=S.history.pop();
@@ -2057,7 +2245,10 @@ function finishCompositionInner(el,ev){
     const base=S.compRawBase;
     S.composing=false;
     S.compBase="";S.compRawBase="";S.compSegment="";S.compFed="";S.compGen="";S.compFedHist={};
-    if(!stale)koSetRaw(koJoinRaw(base,segment));
+    if(!stale)koSetRaw(koJoinRaw(base,segment),true);
+    // Composition is over and the field is synced to the cleaned
+    // text below, so discarded-mistake stripping is done.
+    S.koIgnored=[];S.koIgnoredAt=0;
     syncInputValue();
     if(shouldEnter&&!stale)pressEnter(el,true);
     return;
@@ -2178,7 +2369,7 @@ function attachInputHandlers(el){
       // syllable is exactly what must count (를), and 받침 movement
       // (를아 -> 르라) rewrites what a prefix feeder already sent.
       if(S.compGen===compGenKey())
-        koSetRaw(koJoinRaw(S.compRawBase,compositionSegment(el,ev)));
+        koSetRaw(koJoinRaw(S.compRawBase,compositionSegment(el,ev)),true);
       return;
     }
     feedStablePrefix(compositionSegment(el,ev));
@@ -2239,7 +2430,7 @@ function attachInputHandlers(el){
       if(!S.composing)beginComposition(el,S.typed.replace(/\n/g,""));
       if(S.mode==="ko"){
         if(S.compGen===compGenKey())
-          koSetRaw(koJoinRaw(S.compRawBase,compositionSegment(el,ev)));
+          koSetRaw(koJoinRaw(S.compRawBase,compositionSegment(el,ev)),true);
         return;
       }
       feedStablePrefix(compositionSegment(el,ev));
@@ -2783,6 +2974,16 @@ function nextKeyboardChar(){
 // Shift is one-shot: it applies to the next character typed and
 // then turns itself off. Double-tapping ⇧ locks it (for OK etc.)
 // until ⇧ is tapped again. Swipe-up alternates keep working too.
+// On a PC, holding the physical Shift key (either side) also
+// flips the view to the shift face for as long as it is held --
+// 1 shows !, letters show uppercase, 쌍자모/注音記号/大文字 show
+// on their keys -- and releasing it returns to whatever face the
+// on-screen ⇧ state (one-shot/lock) dictates. Physical shift is
+// display/guide state only: it never consumes the one-shot, and
+// tapping a key while it is held types the shifted character the
+// face shows. See syncPhysShift near the physical-keyboard
+// handler.
+function shiftFaceOn(){return S.shift||S.physShift;}
 const KB_SHIFT_GENERIC={"1":"!","2":"@","3":"#","4":"$","5":"%",
   "6":"^","7":"&","8":"*","9":"(","0":")","-":"_","=":"+",";":":",
   "'":'"',",":"<",".":">","/":"?","[":"{","]":"}"};
@@ -2886,7 +3087,7 @@ function kbSubLegend(label,shown){
   const phys=map&&map[label];
   if(!phys)return "";
   let sub=phys;
-  if(S.shift&&KB_SHIFT_GENERIC[phys]&&!/^[0-9-]$/.test(phys))
+  if(shiftFaceOn()&&KB_SHIFT_GENERIC[phys]&&!/^[0-9-]$/.test(phys))
     sub=KB_SHIFT_GENERIC[phys];
   return sub===shown?"":sub;
 }
@@ -2898,7 +3099,7 @@ function renderKeyboard(){
   const el=$("keyboardView");
   if(!el)return;
   const layoutKey=S.mode+(S.mode==="ja_romaji"?":"+S.jaKeyboard:"")
-    +(S.shift?":shift":"")+(S.shiftLock?":lock":"");
+    +(shiftFaceOn()?":shift":"")+(S.shiftLock?":lock":"");
   if(kbRenderedKey!==layoutKey){
     kbRenderedKey=layoutKey;
     const tenkey=S.mode==="ja_romaji"&&S.jaKeyboard==="flick";
@@ -2911,7 +3112,7 @@ function renderKeyboard(){
     el.innerHTML=kbLayout().map((row,ri)=>
       '<div class="kbRow">'+row.map((k,ki)=>{
         const shiftChar=kbShiftChar(k.label);
-        const shown=S.shift&&shiftChar?shiftChar:k.label;
+        const shown=shiftFaceOn()&&shiftChar?shiftChar:k.label;
         // Flick keys show their left/up/right/down characters in
         // small type around the centre kana (see KB_JA_FLICK); the
         // shift face shows only the shifted character. The
@@ -2920,7 +3121,7 @@ function renderKeyboard(){
         // in the middle, with 、。？！ in small type around it.
         const centre=k.label==="、。？！"?"、":shown;
         const sub=kbSubLegend(k.label,shown);
-        const inner=(k.flick&&!(S.shift&&shiftChar)
+        const inner=(k.flick&&!(shiftFaceOn()&&shiftChar)
           ?`<span class="kbMain">${esc(centre)}</span>`
             +[...k.flick].map((c,di)=>
               `<span class="kbFlick ${"fl fu fr fd".split(" ")[di]}">`
@@ -2931,7 +3132,7 @@ function renderKeyboard(){
         return `<div class="kbKey${k.flick?" flick":""}`
           +`${k.label==="⇧"?" shiftKey":""}`
           +`${k.label==="⇧"&&S.shiftLock?" shift-lock"
-            :k.label==="⇧"&&S.shift?" shift-on":""}`
+            :k.label==="⇧"&&shiftFaceOn()?" shift-on":""}`
           +`${!tenkey&&ri===2&&(ki===3||ki===6)?" home":""}"`
           +` data-match="${esc(k.match)}" data-label="${esc(k.label)}"`
           +` data-shift="${esc(shiftChar)}"`
@@ -2945,11 +3146,15 @@ function renderKeyboard(){
   // Screen-button mode: if the next character needs the shift
   // face and it is not showing (or vice versa), the guide lights
   // ⇧ itself -- press it first. When the shift face already shows
-  // the exact character (が on か, H on h), that key lights.
+  // the exact character (が on か, H on h), that key lights. The
+  // face state here is the effective one, so holding the physical
+  // Shift key turns the ⇧ guide off (the shifted key lights) and
+  // holding it when the next character needs no shift lights ⇧
+  // as "release it".
   const raw=S.inputMethod==="buttons"?nextRawGuideChar():"";
   const shiftGuide=!!raw&&raw!==" "&&raw!=="\n"
-    &&kbRequiredShift(raw)!==S.shift
-    &&!(S.shift&&[...el.querySelectorAll(".kbKey")]
+    &&kbRequiredShift(raw)!==shiftFaceOn()
+    &&!(shiftFaceOn()&&[...el.querySelectorAll(".kbKey")]
       .some(k=>k.dataset.shift===raw));
   el.querySelectorAll(".kbKey").forEach(k=>{
     const isNext=shiftGuide?k.dataset.label==="⇧"
@@ -3106,10 +3311,12 @@ function tapKeyInput(label,flick,dir){
     &&S.jaKeyboard==="kana"&&shiftChar)ch=shiftChar;
   else if(dir==="u"&&KB_SWIPE_UP[label])ch=KB_SWIPE_UP[label];
   else if(dir==="u"&&/^[a-z]$/.test(label))ch=label.toUpperCase();
-  else if(S.shift&&shiftChar)ch=shiftChar;
+  else if(shiftFaceOn()&&shiftChar)ch=shiftChar;
   // One-shot shift is consumed by the next character key (space,
   // return and backspace do not consume it). Consume before
   // feeding so the guide already reflects the following key.
+  // Physical shift is not consumed: the face stays shifted until
+  // the real key is released.
   if(S.shift&&!S.shiftLock&&label!=="␣"&&label!=="⏎"&&label!=="⌫")
     S.shift=false;
   if(label==="␣")ch=" ";
@@ -3130,7 +3337,8 @@ function tapKeyInput(label,flick,dir){
     // temporary state native composition passes through. Judge the
     // tap as composing so that moment is deferred, then confirm a
     // pending mistake at once unless it is exactly that ambiguous
-    // trailing ㅇ. A wrong tapped jamo can be removed with ⌫.
+    // trailing ㅇ. Confirming drops the wrong jamo from the
+    // input (see koSetRaw), so the correct one can be tapped next.
     const wasComposing=S.composing;
     S.composing=true;
     S.tapFeeding++;
@@ -3353,7 +3561,7 @@ function initKeyboardTap(){
     else if(dir==="u"&&KB_SWIPE_UP[label])popCh=KB_SWIPE_UP[label];
     else if(dir==="u"&&/^[a-z]$/.test(label))
       popCh=label.toUpperCase();
-    else if(S.shift&&start.key.dataset.shift)
+    else if(shiftFaceOn()&&start.key.dataset.shift)
       popCh=start.key.dataset.shift;
     else if(label==="␣")popCh="␣";
     else if(label==="⏎")popCh="⏎";
@@ -3442,7 +3650,8 @@ function loadQuestion(speak=true){
   S.input=new InputState(S.units);S.typed="";S.history=[];
   if(S.mode==="ko")koSetup();
   else{S.koRaw="";S.koExpected=[];S.koUnitEnds=[];
-    S.koInputJamo=[];S.koMatched=0;S.koPendingWrong=0;}
+    S.koInputJamo=[];S.koMatched=0;S.koPendingWrong=0;
+    S.koIgnored=[];S.koIgnoredAt=0;}
   S.interstitial=false;S.tapJaPending=null;
   hideKeyBubble();
   updateInputAttrs();
@@ -3659,6 +3868,35 @@ function finishGame(endedEarly){
 }
 
 // ---- physical keyboard ----
+// Holding the physical Shift key flips the on-screen keyboard to
+// its shift face (1 -> !, letters -> uppercase, 쌍자모, 注音の
+// 記号, ロシア語大文字, かな入力の小書き等) and releasing it
+// flips back, so the view always shows the character the next
+// physical keystroke would produce. ev.shiftKey on every keydown/
+// keyup is the state (either Shift side counts, and releasing one
+// while the other is still held keeps shiftKey true); syncing
+// from all keys also catches a Shift pressed before the window
+// had focus. Capture phase, so the face is already right when
+// the shifted keystroke itself is judged/animated, and no
+// preventDefault: IME composition (쌍자모 etc.) is untouched.
+// Losing focus while held would strand the face shifted, so blur
+// and page-hide clear it.
+function syncPhysShift(ev){
+  const down=!!ev.shiftKey;
+  if(down===S.physShift)return;
+  S.physShift=down;
+  renderKeyboard();
+}
+document.addEventListener("keydown",syncPhysShift,{capture:true});
+document.addEventListener("keyup",syncPhysShift,{capture:true});
+function clearPhysShift(){
+  if(!S.physShift)return;
+  S.physShift=false;
+  renderKeyboard();
+}
+window.addEventListener("blur",clearPhysShift);
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)clearPhysShift();});
 // When the input is focused, beforeinput/composition handle everything
 // (including IME input and the romaji/dubeolsik/JCUKEN/zhuyin-keystroke
 // alternatives kept in the variants). This only covers keys pressed
@@ -3900,6 +4138,7 @@ function initControls(){
     S.suppressCompositionEnd=false;
     S.koRaw="";S.koExpected=[];S.koUnitEnds=[];S.koInputJamo=[];
     S.koMatched=0;S.koPendingWrong=0;S.tapJaPending=null;
+    S.koIgnored=[];S.koIgnoredAt=0;
     S.shift=false;S.shiftLock=false;
     ensureInputs();
     for(const m of MODES)inputEls[m.id].value="";
