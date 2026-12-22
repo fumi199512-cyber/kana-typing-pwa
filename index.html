@@ -1179,7 +1179,7 @@ const JA_ALIASES={"?":["？"],"!":["！"],"、":[",","，","､"],
 const PUNCT_ALIASES={
   ",":["，","、","､"],"，":[",","、","､"],"、":[",","，","､"],
   "?":["？"],"？":["?"],"!":["！"],"！":["!"],
-  ".":["．"],"'":["’"],"-":["－","–","—","‐","―"],
+  ".":["．"],"'":["’","‘","＇"],"-":["－","–","—","‐","―"],
 };
 const FULLWIDTH_PUNCT={"?":"？","!":"！",",":"，"};
 const PLACEHOLDER_TEXTS=new Set(["○","〇","～"]);
@@ -1751,19 +1751,33 @@ function koAppendRaw(str){
   // duplicate-commit reports.
   const baseChars=[...S.koRaw],last=baseChars[baseChars.length-1];
   const lastCode=last?last.codePointAt(0)-0xac00:-1;
-  if([...mapped].length===1&&lastCode>=0&&lastCode<11172){
-    const candidates=[koJoinRaw(S.koRaw,mapped)];
-    if(KO_FINAL.includes(mapped)&&lastCode%28===0)
+  // A single compat jamo is one deliberate keystroke (tap,
+  // dubeolsik, compat input), never a duplicate-commit report, so
+  // append it verbatim: koJoinRaw's replacement candidates swallow
+  // a syllable-initial ㅇ tapped after a 받침-ㅇ syllable (방 + ㅇ
+  // for 방이 stayed 방, guide stuck on ㅇ forever -- 35 phrases).
+  // Composed-syllable commits keep the koJoinRaw reconciliation.
+  const singleJamo=[...mapped].length===1
+    &&mapped.codePointAt(0)>=0x3131&&mapped.codePointAt(0)<=0x3163;
+  if(singleJamo||([...mapped].length===1
+    &&lastCode>=0&&lastCode<11172)){
+    const candidates=[singleJamo?S.koRaw+mapped
+      :koJoinRaw(S.koRaw,mapped)];
+    if(KO_FINAL.includes(mapped)&&lastCode>=0&&lastCode<11172
+      &&lastCode%28===0)
       candidates.push(baseChars.slice(0,-1).join("")
         +String.fromCodePoint(0xac00+lastCode
           +KO_FINAL.indexOf(mapped)));
-    if(KO_VOWELS.has(mapped)&&lastCode%28===21)
+    if(KO_VOWELS.has(mapped)&&lastCode>=0&&lastCode<11172
+      &&lastCode%28===21)
       candidates.push(baseChars.slice(0,-1).join("")
         +String.fromCodePoint(0xac00+lastCode-21)
         +String.fromCodePoint(0xac00
           +(KO_INITIAL.indexOf("ㅇ")*21
             +KO_MEDIAL.indexOf(mapped))*28));
-    if(candidates.length>1){koSetRaw(koBestRaw(candidates));return;}
+    if(singleJamo||candidates.length>1){
+      koSetRaw(koBestRaw(candidates));return;
+    }
   }
   koSetRaw(koJoinRaw(S.koRaw,mapped));
 }
@@ -3123,8 +3137,13 @@ function kbRequiredShift(raw){
   const norm={"？":"?","！":"!","：":":","；":";"}[raw]||raw;
   const keys=kbLayout().flat();
   if(keys.some(k=>k.label===raw||k.label===norm))return false;
+  // A lowercase Latin letter whose uppercase is a shift character
+  // (the i of Wi-Fi on the zhuyin face, ⇧+ㄛ=I) still needs ⇧:
+  // judging accepts either case, but the unshifted tap feeds ㄛ.
+  const upper=/^[a-z]$/.test(norm)?norm.toUpperCase():"";
   return keys.some(k=>kbShiftChar(k.label)===raw
-    ||kbShiftChar(k.label)===norm);
+    ||kbShiftChar(k.label)===norm
+    ||(upper&&kbShiftChar(k.label)===upper));
 }
 function nextRawGuideChar(){
   const raw=nextKeyChar();
@@ -3455,6 +3474,26 @@ function tapKeyInput(label,flick,dir){
   else if(dir==="u"&&KB_SWIPE_UP[label])ch=KB_SWIPE_UP[label];
   else if(dir==="u"&&/^[a-z]$/.test(label))ch=label.toUpperCase();
   else if(shiftFaceOn()&&shiftChar)ch=shiftChar;
+  // Guide-driven tap for characters that sit in a key's match
+  // string but no tap/shift/swipe on that key can produce: 、 on
+  // the JIS kana ね key, the Latin letters of Wi-Fi on the JCUKEN
+  // face (W on ц, i on ш, F on а), "-" on the zhuyin ㄦ key. The
+  // guide already lights that key for the character, so tapping
+  // it feeds the guide character instead of a guaranteed miss
+  // that left the question unfinishable in buttons mode.
+  // Characters the key CAN produce (label, shift face, or a
+  // fullwidth/case form of the shift character) keep the normal
+  // tap, so ⇧ requirements elsewhere are unchanged.
+  if(!dir&&(S.mode==="ru"||S.mode==="zh_zhuyin"
+    ||(S.mode==="ja_romaji"&&S.jaKeyboard==="kana"))){
+    const guide=nextKeyboardChar();
+    const keyDef=kbLayout().flat().find(k=>k.label===label);
+    const shiftEquiv={"，":",","？":"?","！":"!","。":".",
+      "：":":","；":";"}[shiftChar]||shiftChar;
+    if(guide&&guide!==ch&&keyDef&&keyDef.match.includes(guide)
+      &&guide!==label&&guide!==shiftChar&&guide!==shiftEquiv
+      &&guide.toUpperCase()!==shiftChar)ch=guide;
+  }
   // One-shot shift is consumed by the next character key (space,
   // return and backspace do not consume it). Consume before
   // feeding so the guide already reflects the following key.
@@ -3854,11 +3893,11 @@ function normalizeTypedChar(raw){
   // of counting a mistake. (English keeps its apostrophes.)
   if(S.mode==="zh_pinyin"&&["'","’","‘","`","·"].includes(raw))
     return null;
-  // No zh sentence expects a halfwidth period (。 is dropped from
-  // judging), so one can only be the double-space-to-period
-  // shortcut firing between syllable spaces, or a 。 substitute:
-  // ignore it rather than counting a mistake.
-  if(S.mode.startsWith("zh_")&&raw===".")return null;
+  // A halfwidth "." is NOT ignored here: in zh_zhuyin it is the
+  // Dachen keystroke for ㄡ (106 syllables), so it must feed when
+  // it continues a variant. typeChar ignores it on feed failure
+  // in ja/zh modes instead (double-space-to-period shortcut, or
+  // a 。 substitute where 。 is dropped from judging).
   // Fullwidth letters/digits (keyboard left in fullwidth mode) and
   // wide spaces (U+3000/U+00A0) mean their halfwidth equivalents.
   // Fullwidth punctuation is left alone: aliases/ignores above and
@@ -3920,6 +3959,15 @@ function typeChar(raw){
       // en/ko/ru keep spacing as content, so extra spaces still err.
       if(norm===" "&&(S.mode.startsWith("ja_")||S.mode.startsWith("zh_")))
         return;
+      // A "." that cannot be correct here in ja/zh modes is the
+      // double-space-to-period shortcut or a 。 substitute (。 is
+      // dropped from judging): ignore it, not a mistake. One that
+      // IS correct -- the Dachen ㄡ keystroke in zh_zhuyin -- fed
+      // successfully above and never reaches here. This also
+      // swallows a "." queued as pending right after a completed
+      // Japanese sentence instead of missing the next question.
+      if(norm==="."&&(S.mode.startsWith("ja_")
+        ||S.mode.startsWith("zh_")))return;
       // Silent re-feed of an IME rewrite: these keystrokes were
       // already judged once, so do not count them again.
       if(!S.silentFeed)addError(ch);
