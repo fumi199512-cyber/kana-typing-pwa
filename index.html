@@ -354,10 +354,11 @@ body.buttons-mode #inputShell{height:40px}
   body.buttons-mode .kbKey.flick .kbMain{font-size:15px}
   body.buttons-mode .kbFlick{font-size:9px}
 }
-/* bottom controls: just the settings button now; the five
-   pull-downs (mode / sub-keyboard / input method / voice / rate)
-   live in the settings dialog, stacked vertically, because five
-   across the bottom had become too cramped to read or tap. */
+/* bottom controls: just the settings button now; the six
+   pull-downs (mode / sentence length / sub-keyboard / input
+   method / voice / rate) live in the settings dialog, stacked
+   vertically, because five across the bottom had become too
+   cramped to read or tap. */
 #controls{flex:none; display:flex; justify-content:center; width:100%}
 #settingsBtn{width:min(320px,100%)}
 #settingsOverlay{position:fixed; inset:0; background:rgba(8,12,9,.55);
@@ -373,6 +374,8 @@ body.buttons-mode #inputShell{height:40px}
   height:52px; border-radius:12px; border:0; background:#27362b;
   color:#fff; font-size:24px; line-height:1; touch-action:manipulation}
 .ctl{display:flex; flex-direction:column; gap:4px; margin-bottom:14px}
+#versionLine{text-align:right; color:#8fae97; font-size:12px;
+  font-weight:700}
 .ctl:last-child{margin-bottom:2px}
 .ctl label{font-size:13px; font-weight:700; color:rgba(238,244,238,.92)}
 .ctl select{height:46px; width:100%; min-width:0; border-radius:9px;
@@ -791,6 +794,12 @@ body.kb-open #resultChar{width:100px;height:100px}
     <h2>設定</h2>
     <div class="ctl"><label for="modeSel">言語・モード</label>
       <select id="modeSel"></select></div>
+    <div class="ctl"><label for="lengthSel">文の長さ</label>
+      <select id="lengthSel" title="出題する文の長さ（打つキー数で判定）">
+        <option value="all">すべて</option>
+        <option value="short">短文</option>
+        <option value="long">長文</option>
+      </select></div>
     <div class="ctl"><label for="jaKbSel" id="jaKbLabel">日本語キーボード</label>
       <select id="jaKbSel" title="キーボード表示の切り替え"></select></div>
     <div class="ctl"><label for="inputMethodSel">入力方法</label>
@@ -802,6 +811,7 @@ body.kb-open #resultChar{width:100px;height:100px}
       <select id="voiceSel" title="対象言語の文の後に日本語訳を読み上げます"></select></div>
     <div class="ctl"><label for="rateSel">読み上げ速度</label>
       <select id="rateSel"></select></div>
+    <div id="versionLine">v44</div>
   </div>
 </div>
 <script>
@@ -842,6 +852,23 @@ const MODE_OPTIONS=[
  {id:"ko",label:"韓国語"},
  {id:"ru",label:"ロシア語"},
 ];
+// Sentence-length filter: すべて / 短文 / 長文. The split is by
+// keystrokes actually typed (not character count, whose feel
+// differs wildly per language), cut near the median so each side
+// holds about half of the 581 phrases in every language. The
+// metric is a stable per-language representative (see
+// phraseKeyCount), so switching the Japanese keyboard display or
+// the Chinese script mid-game never reclassifies the session.
+const LENGTH_OPTIONS=[
+ {id:"all",label:"すべて"},
+ {id:"short",label:"短文"},
+ {id:"long",label:"長文"},
+];
+const LENGTH_THRESHOLDS={ja_romaji:18,en:20,zh:16,ko:20,ru:18};
+const normalizeLengthMode=id=>
+  LENGTH_OPTIONS.some(o=>o.id===id)?id:"all";
+const lengthLabel=()=>LENGTH_OPTIONS
+  .find(o=>o.id===S.lengthMode).label;
 const ZH_SCRIPTS=["zh_pinyin","zh_zhuyin"];
 const isZhMode=id=>ZH_SCRIPTS.includes(id);
 const visibleModeId=id=>isZhMode(id)?"zh":id;
@@ -909,6 +936,7 @@ class InputState{
 let DATA=null;
 const S={
   mode:"ja_romaji",zhScript:"zh_pinyin",jaKeyboard:"flick",inputMethod:"native",
+  lengthMode:"all",
   shift:false,shiftLock:false,lastShiftTapAt:0,physShift:false,
   active:false,finished:false,interstitial:false,
   session:[],qIndex:0,units:[],input:null,typed:"",
@@ -2642,7 +2670,7 @@ function renderSentence(){
   $("sentenceTrack").innerHTML=html;
   $("sentence").classList.toggle("ko",S.mode==="ko");
   $("translation").textContent=d.t&&d.t!==d.s?d.t:"";
-  $("modeLine").textContent=`${modeDef().label}　${Math.min(S.qIndex+1,10)} / 10 問`;
+  $("modeLine").textContent=`${modeDef().label}・${lengthLabel()}　${Math.min(S.qIndex+1,10)} / 10 問`;
 }
 function renderReading(){
   const d=curData();if(!d)return;
@@ -3841,6 +3869,60 @@ function positionKeyBubble(){
 }
 
 // ---- game flow ----
+// Keystrokes a phrase takes in the current language, for the
+// 短文/長文 split. Stable representative per language, independent
+// of the keyboard display / script currently chosen:
+//  * Japanese: shortest romaji spelling per kana unit (the flick
+//    and kana displays accept the same phrases; romaji length is
+//    the common yardstick), placeholders count 1 (return key),
+//    「。」is not typed.
+//  * Chinese: pinyin letters without tone digits, for both
+//    scripts, so 簡体字⇄繁体字 switching keeps the classification.
+//  * Korean: jamo count (syllables decomposed, complex vowels and
+//    겹받침 split into their keystroke jamo, initial ㅇ counted).
+//  * English / Russian: one key per character unit.
+function phraseKeyCount(phrase){
+  const vid=visibleModeId(S.mode);
+  if(vid==="ko"){
+    let n=0;
+    for(const [text] of phrase.modes.ko.u){
+      const code=text.length===1?text.codePointAt(0):0;
+      if(code>=0xac00&&code<0xac00+11172){
+        const m=code-0xac00;
+        const jung=KO_MEDIAL[Math.floor(m%588/28)];
+        const jong=KO_FINAL[m%28];
+        n+=1+(KO_DECOMP[jung]||jung).length
+          +(KO_DECOMP[jong]||jong).length;
+      }else if(text!=="。")n+=1;
+    }
+    return n;
+  }
+  const d=phrase.modes[vid==="zh"?"zh_pinyin":vid];
+  let n=0;
+  for(const [text,variants] of d.u){
+    if(text==="。")continue;
+    if(vid==="ja_romaji")
+      n+=Math.min(...variants.map(v=>[...v].length));
+    else if(vid==="zh")
+      n+=Math.min(...variants.map(v=>
+        [...v.replace(/([a-z]+)[1-5]$/,"$1")].length));
+    else n+=1;
+  }
+  if(vid==="ja_romaji")
+    // Placeholders are absent from the Japanese units (they are
+    // re-inserted by transformUnits); each takes one return key.
+    n+=[...d.s].filter(ch=>PLACEHOLDER_TEXTS.has(ch)).length;
+  return n;
+}
+const phraseLengthClass=phrase=>
+  phraseKeyCount(phrase)<=LENGTH_THRESHOLDS[visibleModeId(S.mode)]
+    ?"short":"long";
+function lengthPool(){
+  if(!DATA)return [];
+  if(S.lengthMode==="all")return [...DATA.phrases];
+  return DATA.phrases.filter(p=>phraseLengthClass(p)===S.lengthMode);
+}
+const previewPhrase=()=>lengthPool()[0]||DATA.phrases[0];
 function loadQuestion(speak=true){
   const d=curData();if(!d)return;
   const t=transformUnits(d);
@@ -3866,7 +3948,7 @@ function startGame(){
   S.generation++;stopVoice();
   S.enterAfterComposition=false;clearTimeout(S.enterTimer);
   S.suppressCompositionEnd=false;
-  const pool=[...DATA.phrases];
+  const pool=lengthPool();
   S.session=[];
   for(let i=0;i<10&&pool.length;i++)
     S.session.push(pool.splice(Math.random()*pool.length|0,1)[0]);
@@ -4031,11 +4113,16 @@ function finishGame(endedEarly){
   renderAll();
   const keySpeed=S.keyCount/elapsedSec;
   const inputSpeed=inputChars/elapsedSec;
-  // highscores: localStorage top5 per mode, early exit never recorded
+  // highscores: localStorage top5 per mode and sentence-length
+  // class, early exit never recorded. Records from before the
+  // length filter sit under the plain mode key, which is exactly
+  // the すべて class, so they carry over as-is; 短文/長文 get
+  // their own keys ("ja_romaji:short", "zh:long", ...).
   const storeKey="kanaTypingHighscores";
   let all={};
   try{all=JSON.parse(localStorage.getItem(storeKey)||"{}");}catch(e){}
-  const scoreKey=visibleModeId(S.mode);
+  const scoreKey=visibleModeId(S.mode)
+    +(S.lengthMode==="all"?"":":"+S.lengthMode);
   let rows=Array.isArray(all[scoreKey])?all[scoreKey]:[];
   let newRank=-1;
   if(!endedEarly&&finishedQ===S.session.length&&keySpeed>0){
@@ -4047,7 +4134,7 @@ function finishGame(endedEarly){
     try{localStorage.setItem(storeKey,JSON.stringify(all));}catch(e){}
   }
   $("resultTitle").textContent=endedEarly?"途中で終了しました":"おつかれさまでした。";
-  $("resultSub").textContent=`${modeDef().label} · `
+  $("resultSub").textContent=`${modeDef().label}・${lengthLabel()} · `
     +(endedEarly?`途中終了 · ${finishedQ}/${S.session.length}問完了`
                 :`${S.session.length}問を完了`);
   $("scoreRows").innerHTML=Array.from({length:5},(_,rank)=>{
@@ -4244,12 +4331,12 @@ function selectZhScript(target){
   stopVoice();setRunner("idle");hideKeyBubble();
   $("endBtn").hidden=true;$("startBtn").textContent="ゲームをスタート";
   refreshVoiceOptions();
-  S.session=[DATA.phrases[0]];
+  S.session=[previewPhrase()];
   refreshJaKeyboardSelect();
   loadQuestion(false);updateCombo();
 }
 // ---- settings dialog ----
-// The five pull-downs live here instead of across the bottom of
+// The six pull-downs live here instead of across the bottom of
 // the game screen. Opening pauses the game clock (startedAt is
 // shifted by the time spent in the dialog, so input speed is not
 // penalised), stops the voice, and blurs the field so the native
@@ -4274,6 +4361,35 @@ function closeSettings(){
     S.startedAt+=performance.now()-S.settingsOpenedAt;
   S.settingsOpenedAt=0;
   if(S.active)focusInput();
+}
+// Drop every trace of the current game and show the preview
+// phrase: used when the mode or the sentence-length filter
+// changes, so a change mid-game (from the settings dialog)
+// resets cleanly instead of leaving a half-played session whose
+// phrases no longer match the settings. The preview is the first
+// phrase of the current length class.
+function resetToPreview(){
+  S.generation++;
+  S.active=false;S.finished=false;S.interstitial=false;S.session=[];
+  S.qIndex=0;S.completedLines=0;S.completedChars=0;S.errors=0;
+  S.keyCount=0;S.combo=0;S.maxCombo=0;S.pending="";S.typed="";
+  S.history=[];S.composing=false;S.lastInputValue="";
+  S.compBase="";S.compRawBase="";S.compSegment="";S.compFed="";S.compGen="";S.compFedHist={};
+  S.enterAfterComposition=false;clearTimeout(S.enterTimer);
+  S.suppressCompositionEnd=false;
+  S.koRaw="";S.koExpected=[];S.koUnitEnds=[];S.koInputJamo=[];
+  S.koMatched=0;S.koPendingWrong=0;S.tapJaPending=null;
+  S.koIgnored=[];S.koIgnoredAt=0;
+  S.shift=false;S.shiftLock=false;
+  ensureInputs();
+  for(const m of MODES)inputEls[m.id].value="";
+  $("resultOverlay").classList.remove("show");
+  stopVoice();setRunner("idle");hideKeyBubble();
+  $("endBtn").hidden=true;$("startBtn").textContent="ゲームをスタート";
+  refreshVoiceOptions();
+  S.session=[previewPhrase()];
+  refreshJaKeyboardSelect();
+  loadQuestion(false);updateCombo();
 }
 function initControls(){
   migrateLegacyStorage();
@@ -4333,31 +4449,26 @@ function initControls(){
     if(isZhMode(S.mode))S.zhScript=S.mode;
     modeSel.value=visibleModeId(S.mode);
     saveModeChoice();
-    // Drop every trace of the previous mode: pending question timer,
-    // IME composition, typed text and the result overlay included.
-    S.generation++;
-    S.active=false;S.finished=false;S.interstitial=false;S.session=[];
-    S.qIndex=0;S.completedLines=0;S.completedChars=0;S.errors=0;
-    S.keyCount=0;S.combo=0;S.maxCombo=0;S.pending="";S.typed="";
-    S.history=[];S.composing=false;S.lastInputValue="";
-    S.compBase="";S.compRawBase="";S.compSegment="";S.compFed="";S.compGen="";S.compFedHist={};
-    S.enterAfterComposition=false;clearTimeout(S.enterTimer);
-    S.suppressCompositionEnd=false;
-    S.koRaw="";S.koExpected=[];S.koUnitEnds=[];S.koInputJamo=[];
-    S.koMatched=0;S.koPendingWrong=0;S.tapJaPending=null;
-    S.koIgnored=[];S.koIgnoredAt=0;
-    S.shift=false;S.shiftLock=false;
-    ensureInputs();
-    for(const m of MODES)inputEls[m.id].value="";
-    $("resultOverlay").classList.remove("show");
-    stopVoice();setRunner("idle");hideKeyBubble();
-    $("endBtn").hidden=true;$("startBtn").textContent="ゲームをスタート";
-      refreshVoiceOptions();
-    // preview first phrase of the mode
-    S.session=[DATA.phrases[0]];
-    refreshJaKeyboardSelect();
-    loadQuestion(false);updateCombo();
+    resetToPreview();
   });
+  // Sentence-length filter (すべて/短文/長文), saved across
+  // launches. Changing it resets to the preview like a mode
+  // change, so the running session never mixes length classes.
+  try{
+    S.lengthMode=normalizeLengthMode(
+      localStorage.getItem("kanaTypingLengthMode"));
+  }catch(e){S.lengthMode="all";}
+  const lengthSel=$("lengthSel");
+  if(lengthSel){
+    lengthSel.value=S.lengthMode;
+    lengthSel.addEventListener("change",()=>{
+      S.lengthMode=normalizeLengthMode(lengthSel.value);
+      lengthSel.value=S.lengthMode;
+      try{localStorage.setItem("kanaTypingLengthMode",
+        S.lengthMode);}catch(e){}
+      resetToPreview();
+    });
+  }
   $("voiceSel").addEventListener("change",()=>{
     try{localStorage.setItem("kanaTypingVoice:"+visibleModeId(S.mode),voiceSource());}catch(e){}
     stopVoice();
@@ -4411,7 +4522,7 @@ async function init(){
   window.addEventListener("pageshow",()=>ensureAudioCtx(false));
   if(window.speechSynthesis)speechSynthesis.getVoices(); // warm voice list
   preloadSeData();
-  S.session=[DATA.phrases[0]];
+  S.session=[previewPhrase()];
   loadQuestion(false);
   if("serviceWorker" in navigator)
     navigator.serviceWorker.register("sw.js").catch(()=>{});
